@@ -1,0 +1,338 @@
+/* 괴현상관리국 요원 앱 — 공통 (API · 상태 · 라우터 · 공용 부품) */
+'use strict';
+const CFG = window.KAPMB_CONFIG || {};
+const API = new URLSearchParams(location.search).get('api') || CFG.API;
+const LS = {
+  get(k, d) { try { const v = localStorage.getItem('kapmb.' + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem('kapmb.' + k, JSON.stringify(v)); } catch (e) {} },
+  del(k) { try { localStorage.removeItem('kapmb.' + k); } catch (e) {} }
+};
+const S = { boot: null, me: null, agent: LS.get('agent', null), adminCode: LS.get('adminCode', ''), adminMode: LS.get('adminMode', false), cache: {} };
+
+/* ───────── 작은 도우미 ───────── */
+const $ = (sel, el = document) => el.querySelector(sel);
+const $$ = (sel, el = document) => Array.from(el.querySelectorAll(sel));
+const esc = (s) => String(s === null || s === undefined ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const fmt = (n) => (Number(n) || 0).toLocaleString('ko-KR');
+const sgn = (n) => (n > 0 ? '+' : n < 0 ? '−' : '') + fmt(Math.abs(n));
+const P = (n) => fmt(n) + 'P';
+const uid = () => (crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2));
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const reduced = () => window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+const isPC = () => window.innerWidth >= 900;
+const TEAMS = ['심원', '청명', '황혼', '서광'];
+const teamColor = (t) => ({ 심원: '#9AA3AA', 청명: '#5B8FD9', 황혼: '#D9534F', 서광: '#E0B23A' }[t] || '#999');
+const DOW = ['일', '월', '화', '수', '목', '금', '토'];
+function nowKST() { const d = new Date(Date.now() + 9 * 3600e3); return d; }
+function clock() {
+  const d = nowKST(); const h = d.getUTCHours(), m = d.getUTCMinutes();
+  return { date: `${d.getUTCFullYear()}.${String(d.getUTCMonth() + 1).padStart(2, '0')}.${String(d.getUTCDate()).padStart(2, '0')} (${DOW[d.getUTCDay()]})`,
+           time: `${h < 12 ? '오전' : '오후'} ${h % 12 || 12}:${String(m).padStart(2, '0')}` };
+}
+function dateDot(s) { return s ? s.slice(0, 10).replace(/-/g, '.') : ''; }
+function member(no) { return (S.boot && S.boot.멤버 || []).find((m) => String(m.번호) === String(no)) || null; }
+function label(b) { return b ? `${b.팀 ? b.팀 + ' ' : ''}${b.이름}` : ''; }
+function photoUrl(id, sz = 200) { return id ? `https://drive.google.com/thumbnail?id=${encodeURIComponent(id)}&sz=w${sz}` : ''; }
+function photo(b, cls = '') {
+  const id = b && b.사진; const ch = b && b.이름 ? b.이름.trim()[0] : '?';
+  return `<span class="photo ${cls}">${id ? `<img src="${photoUrl(id)}" alt="" loading="lazy" onerror="this.remove()">` : ''}${id ? '' : esc(ch)}</span>`;
+}
+function teamLine(b) { return b ? `<span class="row" style="gap:6px"><span class="teamdot" style="background:${teamColor(b.팀)}"></span>${esc(b.팀)}팀 · ${esc(b.직급)}</span>` : ''; }
+function img(path) { return 'images/' + path; }
+
+/* ───────── API ───────── */
+class ApiError extends Error { constructor(code, msg) { super(msg); this.code = code; } }
+async function call(action, params = {}, post = false) {
+  if (!API) throw new ApiError('NO_API', 'API 주소가 설정되지 않았습니다. js/config.js를 확인해 주세요.');
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 25000);
+  let res;
+  try {
+    if (post) {
+      res = await fetch(API, { method: 'POST', credentials: 'omit', signal: ctrl.signal, headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify(Object.assign({ action }, params)) });
+    } else {
+      const qs = new URLSearchParams({ action });
+      const complex = {};
+      Object.entries(params).forEach(([k, v]) => { if (v === undefined || v === null) return; if (typeof v === 'object') complex[k] = v; else qs.set(k, v); });
+      if (Object.keys(complex).length) qs.set('payload', JSON.stringify(complex));
+      res = await fetch(API + (API.includes('?') ? '&' : '?') + qs.toString(), { credentials: 'omit', signal: ctrl.signal });
+    }
+  } catch (e) {
+    clearTimeout(timer);
+    if (e.name === 'AbortError') throw new ApiError('BUSY', '지금 창구가 붐빕니다. 잠시 뒤 다시 눌러 주세요.');
+    throw new ApiError('NET', '연결이 끊겼습니다. 인터넷을 확인하고 다시 눌러 주세요.');
+  }
+  clearTimeout(timer);
+  let data;
+  try { data = await res.json(); } catch (e) { throw new ApiError('BAD', '서버 응답을 읽지 못했습니다. 잠시 뒤 다시 시도해 주세요.'); }
+  if (!data.ok) throw new ApiError(data.code, data.message || '처리하지 못했습니다.');
+  return data;
+}
+const get = (a, p) => call(a, p, false);
+/** 포인트가 움직이는 요청: 요청ID 자동, 버튼 잠금, 붐빔 안내 */
+async function post(action, params = {}, opt = {}) {
+  const body = Object.assign({ 요청ID: opt.reqId || uid() }, params);
+  if (S.adminMode && action.startsWith('admin.')) { body.요원번호 = S.agent; body.운영코드 = S.adminCode; }
+  const ov = opt.quiet ? null : busy();
+  try { const r = await call(action, body, true); S.cache = {}; return r; }
+  finally { if (ov) ov.remove(); }
+}
+function adminParams(p = {}) { return Object.assign({ 요원번호: S.agent, 운영코드: S.adminCode }, p); }
+async function cached(key, fn) { if (S.cache[key]) return S.cache[key]; const v = await fn(); S.cache[key] = v; return v; }
+
+/* ───────── 공용 UI ───────── */
+function busy() { const d = document.createElement('div'); d.className = 'busy'; d.innerHTML = '<div class="spin"></div>'; document.body.appendChild(d); return d; }
+function toast(msg, ms = 2600) {
+  const d = document.createElement('div'); d.className = 'toast'; d.textContent = msg; document.body.appendChild(d);
+  setTimeout(() => d.remove(), ms);
+}
+function fail(e) { toast(e && e.message ? e.message : String(e), 3600); if (e && e.code === 'NO_AGENT') { LS.del('agent'); S.agent = null; go('login'); } }
+/** 모달. html 문자열 + 버튼 핸들러는 호출 쪽에서 */
+function modal(html, cls = '') {
+  const m = document.createElement('div'); m.className = 'modal ' + cls;
+  m.innerHTML = `<div class="sheet" role="dialog" aria-modal="true">${html}</div>`;
+  m.addEventListener('click', (e) => { if (e.target === m && !m.dataset.locked) close(); });
+  document.body.appendChild(m);
+  const close = () => { m.remove(); window.removeEventListener('popstate', onPop); };
+  const onPop = () => close();
+  m.close = close;
+  return m;
+}
+function confirmBox({ title, body = '', ok = '확인', cancel = '취소', danger = false }) {
+  return new Promise((resolve) => {
+    const m = modal(`<h3>${esc(title)}</h3><div style="font-size:14px;line-height:1.6">${body}</div>
+      <div class="acts"><button class="btn ghost" data-no>${esc(cancel)}</button><button class="btn ${danger ? 'red' : ''}" data-yes>${esc(ok)}</button></div>`);
+    $('[data-no]', m).onclick = () => { m.close(); resolve(false); };
+    $('[data-yes]', m).onclick = () => { m.close(); resolve(true); };
+  });
+}
+function promptBox({ title, body = '', placeholder = '', value = '', ok = '확인', type = 'text' }) {
+  return new Promise((resolve) => {
+    const m = modal(`<h3>${esc(title)}</h3><div style="font-size:14px;line-height:1.6;margin-bottom:10px">${body}</div>
+      <input class="inp" type="${type}" placeholder="${esc(placeholder)}" value="${esc(value)}">
+      <div class="acts"><button class="btn ghost" data-no>취소</button><button class="btn" data-yes>${esc(ok)}</button></div>`);
+    const inp = $('input', m); setTimeout(() => inp.focus(), 50);
+    $('[data-no]', m).onclick = () => { m.close(); resolve(null); };
+    $('[data-yes]', m).onclick = () => { m.close(); resolve(inp.value); };
+    inp.onkeydown = (e) => { if (e.key === 'Enter') { m.close(); resolve(inp.value); } };
+  });
+}
+
+/** 요원 선택기: 팀 탭 → 이름 목록. exclude: 번호 배열 */
+function pickAgent({ title = '요원 선택', exclude = [] } = {}) {
+  return new Promise((resolve) => {
+    const me = member(S.agent);
+    let team = me ? me.팀 : '심원';
+    const m = modal(`<h3>${esc(title)}</h3><div class="picker"><div class="chips tabs"></div><div class="list-a"></div></div>
+      <div class="acts"><button class="btn ghost" data-close>닫기</button></div>`);
+    const draw = () => {
+      $('.tabs', m).innerHTML = TEAMS.map((t) => `<button class="chip ${t === team ? 'on' : ''}" data-t="${t}"><span class="teamdot" style="background:${teamColor(t)}"></span> ${t}</button>`).join('');
+      const list = S.boot.멤버.filter((x) => x.팀 === team && !exclude.map(String).includes(String(x.번호)));
+      $('.list-a', m).innerHTML = list.length ? list.map((x) => `<button class="ag" data-ag="${esc(x.번호)}">${photo(x, 'sm')}<span class="col" style="gap:2px"><b>${esc(x.이름)}</b><span class="small sub">${esc(x.직급)}</span></span></button>`).join('') : '<div class="empty">고를 수 있는 요원이 없습니다.</div>';
+      $$('[data-t]', m).forEach((b) => (b.onclick = () => { team = b.dataset.t; draw(); }));
+      $$('[data-ag]', m).forEach((b) => (b.onclick = () => { m.close(); resolve(member(b.dataset.ag)); }));
+    };
+    draw();
+    $('[data-close]', m).onclick = () => { m.close(); resolve(null); };
+  });
+}
+/** 결제 카드 선택 부품: 반환 {html, get()} — 다른 요원 카드는 잔액을 보여 주지 않음 */
+function cardPicker(container, onChange) {
+  let owner = null;
+  const draw = () => {
+    container.innerHTML = `<div class="col" style="gap:6px"><span class="small sub">결제 카드</span>
+      <div class="seg" style="align-self:flex-start"><button class="${owner ? '' : 'on'}" data-mine>내 카드</button><button class="${owner ? 'on' : ''}" data-other>다른 요원 카드</button></div>
+      ${owner ? `<div class="row small">${photo(owner, 'xs')} <b>${esc(label(owner))}</b> 요원 카드 <button class="btn ghost sm" data-chg>바꾸기</button></div>
+      <div class="tiny sub">카드 주인에게 결제 문자 알림이 갑니다. 잔액은 보이지 않아요.</div>` : ''}</div>`;
+    $('[data-mine]', container).onclick = () => { owner = null; draw(); onChange && onChange(); };
+    const pick = async () => { const a = await pickAgent({ title: '누구의 카드로 낼까요?', exclude: [S.agent] }); if (a) { owner = a; draw(); onChange && onChange(); } };
+    $('[data-other]', container).onclick = pick;
+    const c = $('[data-chg]', container); if (c) c.onclick = pick;
+  };
+  draw();
+  return { get: () => (owner ? owner.번호 : S.agent), owner: () => owner, label: () => (owner ? label(owner) + ' 요원' : '내 카드') };
+}
+
+/* ───────── 서류 창 ───────── */
+function openDoc(doc, opt = {}) {
+  const m = modal(`<div class="docbox" style="position:relative">${renderDoc(doc)}</div>
+    <div class="col" style="width:min(360px,100%);gap:8px">
+      <button class="btn light full" data-save>${ICON.down} 이미지 저장</button>
+      <button class="btn ghost full" data-cancel style="color:#fff;border-color:#6B7780">취소</button>
+      <button class="btn ghost full" data-close style="color:#fff;border-color:#6B7780">닫기</button>
+      <span class="small" style="color:#C3CCD2;text-align:center;line-height:1.6">${esc(opt.note || '이 서류는 서류함에 보관됩니다 · 밴드 게시글에 붙여 RP를 이어가세요')}</span>
+    </div>`, 'docwin');
+  const cbtn = $('[data-cancel]', m);
+  let remain = doc.취소가능초 || 0, t = null;
+  const tick = () => {
+    if (remain <= 0 || doc.취소됨) { cbtn.classList.add('hidden'); clearInterval(t); return; }
+    cbtn.textContent = `취소 · ${Math.floor(remain / 60)}:${String(remain % 60).padStart(2, '0')} 남음`; remain--;
+  };
+  tick(); t = setInterval(tick, 1000);
+  $('[data-close]', m).onclick = () => { clearInterval(t); m.close(); opt.onClose && opt.onClose(); };
+  $('[data-save]', m).onclick = () => saveImage($('.docbox > *', m), doc.발급번호);
+  cbtn.onclick = async () => {
+    const ok = await confirmBox({ title: '이 서류를 취소할까요?', body: `${esc(doc.제목)} · ${esc(doc.발급번호)}<br>포인트가 되돌아가고 서류에 取消 도장이 찍힙니다.`, ok: '취소하기', cancel: '그대로 두기', danger: true });
+    if (!ok) return;
+    try {
+      const r = await post('cancel', { 발급번호: doc.발급번호, 요원번호: S.agent });
+      clearInterval(t); m.close(); toast('취소했습니다.');
+      openDoc(r.doc, opt); opt.onCancel && opt.onCancel(r);
+      refreshMe();
+    } catch (e) { fail(e); }
+  };
+  return m;
+}
+/** 서류 이미지 저장: PC·안드로이드는 바로, 아이폰은 공유(저장) 창 */
+async function saveImage(node, name) {
+  const ov = busy();
+  try {
+    const opts = { pixelRatio: 2, cacheBust: false, backgroundColor: null, filter: (n) => !(n.dataset && n.dataset.noprint !== undefined) };
+    let url;
+    try { url = await htmlToImage.toPng(node, opts); }
+    catch (e) { url = await htmlToImage.toPng(node, Object.assign({}, opts, { skipFonts: true })); }
+    const file = (name || '관리국서류') + '.png';
+    const iOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    if (iOS && navigator.canShare) {
+      const blob = await (await fetch(url)).blob();
+      const f = new File([blob], file, { type: 'image/png' });
+      if (navigator.canShare({ files: [f] })) { await navigator.share({ files: [f] }); return; }
+    }
+    const a = document.createElement('a'); a.href = url; a.download = file; document.body.appendChild(a); a.click(); a.remove();
+    toast('이미지를 저장했습니다.');
+  } catch (e) {
+    if (e && e.name === 'AbortError') return;
+    toast('이미지를 만들지 못했습니다. 밴드 앱이 아닌 크롬·사파리에서 열어 주세요.', 4000);
+  } finally { ov.remove(); }
+}
+
+/* ───────── 아이콘 ───────── */
+const svg = (d, s = 24, w = 1.6) => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"></path></svg>`;
+const ICO = {
+  보고서: 'M6 3h9l3 3v15H6z M9 10h6 M9 14h6 M9 18h4', 구호: 'M12 20s-7-4.5-7-10a4 4 0 0 1 7-2.5A4 4 0 0 1 19 10c0 5.5-7 10-7 10z',
+  잔재: 'M4 7h16 M9 7V4h6v3 M6 7l1 13h10l1-13', 로그: 'M4 20l4-1 11-11-3-3L5 16z M14 6l3 3',
+  해월당: 'M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z', 귀전: 'M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18z M10 10h4v4h-4z',
+  사다리: 'M7 3v18 M17 3v18 M7 7h10 M7 12h10 M7 17h10', 카페: 'M5 8h11v6a5 5 0 0 1-5 5h-1a5 5 0 0 1-5-5z M16 10h2a2 2 0 0 1 0 4h-2 M8 3v2 M12 3v2',
+  백일몽: 'M5 4h14l-7 8z M12 12v8 M8 20h8', 구내식당: 'M3 12h18a9 7 0 0 1-18 0z M14 3l-3 7 M18 4l-4 6',
+  도원경: 'M3 19l6-9 4 5 3-3 5 7z M16 5a2 2 0 1 0 0.01 0', 공작소: 'M3 8l9-5 9 5v8l-9 5-9-5z M3 8l9 5 9-5 M12 13v8',
+  이매: 'M3 6h18v12H3z M3 6l9 7 9-7', 입양소: 'M12 3c4 0 7 6 7 11a7 7 0 0 1-14 0c0-5 3-11 7-11z',
+  소식: 'M4 5h13v14H6a2 2 0 0 1-2-2z M17 9h3v8a2 2 0 0 1-2 2 M7 9h7 M7 13h7 M7 16h4', 기록: 'M12 7v5l3 2 M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18z',
+  소지품: 'M5 8h14l-1 12H6z M9 8V6a3 3 0 0 1 6 0v2', 서류: 'M10 4a6 6 0 1 0 0 12a6 6 0 1 0 0-12z M15 15l5 5',
+  양도: 'M4 9h13l-3-3 M20 15H7l3 3', 홈: 'M4 11l8-7 8 7v9h-5v-6H9v6H4z', 서류함: 'M4 6h6l2 2h8v11H4z',
+  요원증: 'M4 5h16v14H4z M8 10a2 2 0 1 0 0.01 0 M6 16c1-2 3-2 4 0 M13 10h4 M13 14h4', 조회: 'M10 4a6 6 0 1 0 0 12a6 6 0 1 0 0-12z M15 15l5 5',
+  지급: 'M12 3v18 M7 8l5-5 5 5 M5 21h14', 운영: 'M4 6h16 M4 12h16 M4 18h10', 멤버: 'M9 8a3 3 0 1 0 0.01 0 M3 20c1-4 4-6 6-6s5 2 6 6 M17 7a2.5 2.5 0 1 0 0.01 0 M16 14c2 0 4 1.5 5 5',
+  설정: 'M12 9a3 3 0 1 0 0.01 0 M19 12l2-1-1-3-2 .3-1.5-1.5L17 5l-3-1-1 2h-2L10 4 7 5l.5 2.3L6 8.7 4 8.4l-1 3 2 1v2l-2 1 1 3 2-.3 1.5 1.5L7 21l3 1 1-2h2l1 2 3-1-.5-2.3 1.5-1.5 2 .3 1-3-2-1z',
+  현황: 'M5 20V10 M12 20V4 M19 20v-7'
+};
+const ICON = { back: svg('M15 5l-7 7 7 7', 24, 2), down: svg('M12 4v11 M7 10l5 5 5-5 M5 20h14', 18, 2), copy: svg('M8 8h11v11H8z M5 16V5h11', 18, 1.8) };
+
+/* ───────── 메뉴 구성 (결투장 없음) ───────── */
+const MENU = [
+  { title: '업무 보고', code: 'DUTY', items: [['보고서 제출', 'reward/BG', '보고서'], ['시민 구호', 'reward/GH', '구호'], ['현장 잔재', 'reward/JJ', '잔재'], ['로그 제출', 'reward/LG', '로그']] },
+  { title: '복지 시설', code: 'WELFARE', items: [['해월당', 'haewoldang', '해월당'], ['귀전 던지기', 'gwijeon', '귀전'], ['사다리 타기', 'ladder', '사다리'], ['카페 일상', 'cafe', '카페'], ['백일몽', 'bar', '백일몽'], ['구내식당', 'cafeteria', '구내식당'], ['도원경', 'dowon', '도원경']] },
+  { title: '조달', code: 'SUPPLY', items: [['귀물공작소', 'gongjakso', '공작소'], ['이매특별의뢰', 'imae', '이매'], ['괴이 입양소', 'adopt', '입양소']] },
+  { title: '행정', code: 'ADMIN', items: [['관리국 소식', 'news', '소식'], ['내 기록', 'ledger', '기록'], ['소지품', 'items', '소지품'], ['서류 조회', 'docs', '서류'], ['양도', 'transfer', '양도']] }
+];
+const ADMIN_MENU = [
+  { title: '운영', items: [['운영 홈', 'admin', '운영'], ['멤버·직급·사진', 'admin/members', '멤버'], ['운영진 지급', 'admin/grant', '지급'], ['이벤트·가격 설정', 'admin/settings', '설정']] },
+  { title: '조회', items: [['발급 번호 조회', 'admin/lookup', '조회'], ['사다리 판 관리', 'admin/ladder', '사다리'], ['포인트 현황', 'admin/board', '현황']] }
+];
+
+/* ───────── 라우터 ───────── */
+const SCREENS = {};
+function screen(name, opt, fn) { SCREENS[name] = Object.assign({ fn }, opt); }
+function go(hash) { if (location.hash === '#' + hash) route(); else location.hash = hash; }
+let routeSeq = 0;
+async function route() {
+  const seq = ++routeSeq;
+  const raw = decodeURIComponent(location.hash.replace(/^#/, '')) || 'home';
+  const parts = raw.split('/');
+  let name = parts[0], params = parts.slice(1);
+  if (name === 'admin' && parts[1]) { name = 'admin/' + parts[1]; params = parts.slice(2); }
+  if (!S.agent && name !== 'login') { LS.set('afterLogin', raw); name = 'login'; params = []; }
+  const def = SCREENS[name] || SCREENS.home;
+  if (def.admin && !(S.adminMode && S.adminCode)) { go('id'); return; }
+  if (!def.admin && S.adminMode && name !== 'login') { S.adminMode = false; LS.set('adminMode', false); }
+  $$('.modal').forEach((m) => m.remove());
+  const main = $('#main');
+  main.innerHTML = '';
+  const el = document.createElement('div');
+  main.appendChild(el);
+  window.scrollTo(0, 0);
+  drawChrome(name);
+  let ov = null;
+  if (def.enter && !reduced()) {
+    ov = document.createElement('div'); ov.className = 'enter';
+    ov.style.background = def.color; ov.style.color = def.fg || '#EEE8D8';
+    ov.innerHTML = `<span class="ring"></span><span>${esc(def.enter)}</span>`;
+    main.appendChild(ov);
+  }
+  const t0 = Date.now();
+  try {
+    await def.fn({ el, params, name });
+  } catch (e) {
+    if (seq !== routeSeq) return;
+    el.innerHTML = `${header(def.title || '오류', def.code || 'ERROR')}<div class="empty">${esc(e.message || e)}<br><br><button class="btn sm" onclick="route()">다시 시도</button></div>`;
+    if (e.code === 'NO_AGENT') { LS.del('agent'); S.agent = null; go('login'); }
+  }
+  if (seq !== routeSeq) return;
+  if (ov) {
+    const wait = Math.max(0, 650 - (Date.now() - t0)); await sleep(wait);
+    ov.style.opacity = '0'; el.classList.add('scr'); setTimeout(() => ov.remove(), 650);
+  } else el.classList.add('scr');
+}
+function header(title, code, right = '') {
+  return `<header class="hd"><button class="back" aria-label="뒤로" onclick="history.length>1?history.back():go('home')">${ICON.back}</button>
+    <div class="col" style="gap:0"><span class="code">${esc(code)}</span><h1>${esc(title)}</h1></div>${right ? `<div class="right">${right}</div>` : ''}</header>`;
+}
+
+/* 띠·사이드·하단 메뉴 */
+function drawChrome(name) {
+  const env = S.boot ? S.boot.환경 : '베타';
+  $('#band').innerHTML = (S.adminMode ? '<div class="band admin">운영진 모드' + (env === '베타' ? ' · 베타 · 가상 데이터' : '') + '</div>' : (env === '베타' ? '<div class="band beta">베타 · 가상 데이터</div>' : ''));
+  const navOn = (k) => (name === k || name.startsWith(k + '/') ? 'on' : '');
+  const unread = S.me && S.me.안읽은알림 > 0;
+  if (!S.agent || name === 'login') { $('#nav').classList.add('hidden'); $('#side').classList.add('hidden'); return; }
+  $('#nav').classList.remove('hidden'); $('#side').classList.remove('hidden');
+  $('#nav').innerHTML = S.adminMode
+    ? `<a href="#admin" class="${name === 'admin' ? 'on' : ''}">${svg(ICO.운영, 22, 1.8)}운영 홈</a><a href="#admin/lookup" class="${navOn('admin/lookup')}">${svg(ICO.조회, 22, 1.8)}조회</a><a href="#admin/grant" class="${navOn('admin/grant')}">${svg(ICO.지급, 22, 1.8)}지급</a>`
+    : `<a href="#home" class="${navOn('home')}">${svg(ICO.홈, 22, 1.8)}홈</a><a href="#docs" class="${navOn('docs')}">${svg(ICO.서류함, 22, 1.8)}서류함${unread ? '<span class="dot"></span>' : ''}</a><a href="#id" class="${navOn('id')}">${svg(ICO.요원증, 22, 1.8)}요원증</a>`;
+  const me = S.me ? S.me.요원 : member(S.agent);
+  const groups = S.adminMode ? ADMIN_MENU : MENU;
+  $('#side').innerHTML = `<div class="side-logo"><div class="seal">管</div><div class="col" style="gap:0"><span class="mono" style="font-size:9.5px;letter-spacing:.12em;color:#B8C2C9">K.A.P.M.B. INTRANET</span><span class="serif" style="font-size:17px;font-weight:700">괴현상관리국</span></div></div>
+    <div class="side-me" onclick="go('id')">${photo(me, 'sm')}<div class="col" style="gap:2px;min-width:0"><b style="font-size:14px">${esc(me ? me.이름 : '')}</b>
+      <span class="tiny" style="color:#DCE3E8">${me ? `<span class="teamdot" style="background:${teamColor(me.팀)}"></span> ${esc(me.팀)}팀 · ${esc(me.직급)}` : ''}</span>
+      <span class="mono" style="font-size:13px">${S.me ? P(S.me.잔액) : ''}</span></div></div>
+    <div class="side-g">${S.adminMode ? `<a class="top" href="#id">요원으로 돌아가기</a>` : `<a class="top ${navOn('home')}" href="#home">홈</a><a class="top ${navOn('docs')}" href="#docs">서류함${unread ? ' •' : ''}</a>`}</div>
+    ${groups.map((g) => `<div class="side-g"><span class="t">${esc(g.title)}</span>${g.items.map(([n, h]) => `<a href="#${h}" class="${name === h || (h.includes('/') && name === h.split('/')[0] && 0) ? 'on' : ''}">${esc(n)}</a>`).join('')}</div>`).join('')}`;
+}
+
+/* ───────── 내 정보 ───────── */
+async function refreshMe() {
+  if (!S.agent) return null;
+  try { S.me = await get('me', { 요원번호: S.agent }); } catch (e) { if (e.code === 'NO_AGENT') { LS.del('agent'); S.agent = null; go('login'); } throw e; }
+  drawChrome(currentName());
+  return S.me;
+}
+function currentName() { const raw = decodeURIComponent(location.hash.replace(/^#/, '')) || 'home'; const p = raw.split('/'); return p[0] === 'admin' && p[1] ? 'admin/' + p[1] : p[0]; }
+function evBand(code) {
+  const evs = (S.me && S.me.이벤트 || S.boot && S.boot.이벤트 || []).filter((e) => (e.진행 === undefined || e.진행) && e.무료 && e.무료.includes(code));
+  return evs.length ? `<div class="ev-band">🎐 ${esc(evs[0].이름)} · 참가비·이용료 무료 <span class="sub">(${esc(String(evs[0].종료).slice(5, 16))}까지)</span></div>` : '';
+}
+
+/* ───────── 시작 ───────── */
+async function start() {
+  try {
+    S.boot = await get('boot');
+  } catch (e) {
+    $('#main').innerHTML = `<div class="empty" style="padding-top:80px"><div class="seal" style="margin:0 auto 16px">管</div>관리국 서버에 연결하지 못했습니다.<br>${esc(e.message)}<br><br><button class="btn sm" onclick="location.reload()">다시 시도</button></div>`;
+    return;
+  }
+  if (S.agent && !member(S.agent)) { LS.del('agent'); S.agent = null; }
+  if (S.agent) { try { await refreshMe(); } catch (e) {} }
+  window.addEventListener('hashchange', route);
+  route();
+  if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+}
+document.addEventListener('DOMContentLoaded', start);
