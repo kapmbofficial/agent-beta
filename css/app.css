@@ -148,13 +148,20 @@ label.fld{display:flex;flex-direction:column;gap:6px;font-size:13px;color:var(--
 .sheet .acts{display:flex;gap:8px;margin-top:14px}
 .sheet .acts .btn{flex:1}
 .toast{position:fixed;left:50%;bottom:calc(96px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:200;background:#222;color:#fff;padding:10px 16px;border-radius:10px;font-size:13px;max-width:90vw;text-align:center;animation:fadeIn .2s ease}
-.busy{position:fixed;inset:0;z-index:150;display:flex;align-items:center;justify-content:center;background:rgba(233,230,221,.4)}
+.busy{position:fixed;inset:0;z-index:150;display:flex;flex-direction:column;gap:10px;align-items:center;justify-content:center;background:rgba(233,230,221,.55);font-size:13px;font-weight:700;color:var(--navy);animation:busyin .15s ease-out}
+.busy.quiet{background:transparent;animation:none}
+@keyframes busyin{from{opacity:0}to{opacity:1}}
+/* 누르는 즉시 반응 + 모바일 탭 지연 없애기 */
+html,button,a,.chip,.ag{touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+button,a,.ag,.chip,[data-doc]{transition:transform .06s ease,filter .06s ease}
+button:active:not(:disabled),a:active,.ag:active,.chip:active,[data-doc]:active{transform:scale(.97);filter:brightness(.9)}
+button:disabled{opacity:.5}
 .spin{width:34px;height:34px;border-radius:50%;border:3px solid #C9C4B8;border-top-color:var(--navy);animation:spin 1s linear infinite}
 
 /* 입장 연출 */
-.enter{position:absolute;inset:0;z-index:20;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;font-family:var(--serif);font-size:17px;letter-spacing:.04em;transition:opacity .6s ease;min-height:70vh}
+.enter{position:absolute;inset:0;z-index:20;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;font-family:var(--serif);font-size:17px;letter-spacing:.04em;transition:opacity .3s ease;min-height:70vh}
 .enter .ring{width:56px;height:56px;border-radius:50%;border:2px solid currentColor;opacity:.8;animation:pulse 1.6s ease-in-out infinite}
-.scr{animation:rise .55s cubic-bezier(.2,.8,.2,1)}
+.scr{animation:rise .22s cubic-bezier(.2,.8,.2,1)}
 
 /* 요원 선택기 */
 .picker .tabs{display:flex;gap:6px;margin-bottom:10px}
