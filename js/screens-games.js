@@ -58,10 +58,9 @@ function coinHTML(face, cls = '') {
     : '<span style="top:6px;transform:translateX(-50%)">鬼</span><span style="top:auto;bottom:6px;transform:translateX(-50%)">錢</span><span style="left:auto;right:8px;top:50%;transform:translateY(-50%)">通</span><span style="left:8px;top:50%;transform:translateY(-50%)">寶</span>';
   return `<div class="coin ${cls}"><div class="c4">${t}</div></div>`;
 }
-screen('gwijeon', { title: '귀전 던지기', enter: '귀전함 문을 여는 중…', color: '#2A1C1A', fg: '#F0E6D2' }, async ({ el }) => {
+screen('gwijeon', { title: '귀전 던지기', noQuiet: true, enter: '귀전함 문을 여는 중…', color: '#2A1C1A', fg: '#F0E6D2' }, async ({ el }) => {
   let mode = 'real';
-  let info = await get('gwijeon.active', { 요원번호: S.agent });
-  await refreshMe();
+  let [info] = await Promise.all([get('gwijeon.active', { 요원번호: S.agent }), refreshMe()]);
   let recv = S.me.요원;
   let game = info.진행중;                 // 서버 판 (실전)
   let prac = null;                       // 연습 판 {성공, 라운드:[], 끝}

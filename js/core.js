@@ -69,20 +69,77 @@ async function call(action, params = {}, post = false) {
   if (!data.ok) throw new ApiError(data.code, data.message || '처리하지 못했습니다.');
   return data;
 }
-const get = (a, p) => call(a, p, false);
+/* ── 조회 캐시 (먼저 보여 주고 뒤에서 새로 받기) ──
+ * 저장해 둔 값이 있으면 바로 돌려주고, 뒤에서 서버에 다시 물어 달라졌으면 화면을 조용히 다시 그림.
+ * 서류·진행 중 판·운영 조회는 항상 서버에서. */
+const NOSWR = (a) => a === 'doc' || a === 'docs' || a === 'ledger' || a === 'ladder.get' || a === 'gwijeon.active' || a === 'lookup' || a.startsWith('admin.');
+const MEM = LS.get('swr', {});
+const INFLIGHT = {};
+const SWR = { fresh: new Set(), lastPost: 0, touched: false, entering: false, pending: false };
+const ckey = (a, p) => a + '?' + JSON.stringify(p || {});
+let saveT = null;
+function putCache(k, v) {
+  MEM[k] = { t: Date.now(), v };
+  clearTimeout(saveT);
+  saveT = setTimeout(() => {
+    const keys = Object.keys(MEM).sort((x, y) => MEM[y].t - MEM[x].t).slice(0, 60);
+    const o = {}; keys.forEach((x) => (o[x] = MEM[x]));
+    LS.set('swr', o);
+  }, 400);
+}
+function net(a, p, k) {
+  if (INFLIGHT[k]) return INFLIGHT[k];
+  const pr = call(a, p, false).then((v) => { if (!NOSWR(a)) putCache(k, v); SWR.fresh.add(k); return v; })
+    .finally(() => { delete INFLIGHT[k]; });
+  INFLIGHT[k] = pr;
+  return pr;
+}
+async function get(a, p = {}, opt = {}) {
+  const k = ckey(a, p);
+  if (NOSWR(a) || opt.fresh) return net(a, p, k);
+  const c = MEM[k];
+  if (!c) return net(a, p, k);
+  if (SWR.fresh.has(k) && c.t >= SWR.lastPost) return c.v;
+  // 내가 방금 쓴 뒤 화면 안에서 다시 그리는 경우엔 기다려서 새 값
+  if (c.t < SWR.lastPost && !SWR.entering) return net(a, p, k);
+  const old = JSON.stringify(c.v), seq = routeSeq;
+  net(a, p, k).then((v) => { if (JSON.stringify(v) !== old) swrChanged(k, v, seq); }).catch(() => {});
+  return c.v;
+}
+function peek(a, p = {}) { const c = MEM[ckey(a, p)]; return c ? c.v : null; }
+let rerT = null;
+function swrChanged(k, v, seq) {
+  if (k.startsWith('boot?')) S.boot = v;
+  if (k.startsWith('me?')) { S.me = v; drawChrome(currentName()); }
+  if (seq !== routeSeq || SWR.touched) return;
+  if ($('.modal')) { SWR.pending = true; return; }
+  clearTimeout(rerT); rerT = setTimeout(() => { if (seq === routeSeq && !SWR.touched && !$('.modal')) route({ quiet: true }); }, 120);
+}
+/** 첫 화면 뒤 한가할 때 자주 쓰는 목록을 미리 받아 둠 */
+async function prefetch() {
+  const list = [['cards', {}], ['effects', {}], ['catalog', { 상점: '카페', 요원번호: S.agent }], ['catalog', { 상점: '바', 요원번호: S.agent }],
+    ['catalog', { 상점: '공작소', 요원번호: S.agent }], ['catalog', { 상점: '입양소', 요원번호: S.agent }], ['shop.info', { 요원번호: S.agent }],
+    ['items', { 요원번호: S.agent }], ['ladder.list', { 요원번호: S.agent }]];
+  for (const [a, p] of list) {
+    const k = ckey(a, p), c = MEM[k];
+    if (SWR.fresh.has(k) || (c && Date.now() - c.t < 5 * 60e3)) continue;
+    try { await net(a, p, k); } catch (e) { return; }
+  }
+}
 /** 포인트가 움직이는 요청: 요청ID 자동, 버튼 잠금, 붐빔 안내 */
 async function post(action, params = {}, opt = {}) {
   const body = Object.assign({ 요청ID: opt.reqId || uid() }, params);
   if (S.adminMode && action.startsWith('admin.')) { body.요원번호 = S.agent; body.운영코드 = S.adminCode; }
-  const ov = opt.quiet ? null : busy();
-  try { const r = await call(action, body, true); S.cache = {}; return r; }
-  finally { if (ov) ov.remove(); }
+  const ov = busy(opt.quiet);
+  try { const r = await call(action, body, true); S.cache = {}; SWR.lastPost = Date.now(); SWR.fresh.clear(); return r; }
+  finally { ov.remove(); }
 }
 function adminParams(p = {}) { return Object.assign({ 요원번호: S.agent, 운영코드: S.adminCode }, p); }
 async function cached(key, fn) { if (S.cache[key]) return S.cache[key]; const v = await fn(); S.cache[key] = v; return v; }
 
 /* ───────── 공용 UI ───────── */
-function busy() { const d = document.createElement('div'); d.className = 'busy'; d.innerHTML = '<div class="spin"></div>'; document.body.appendChild(d); return d; }
+/** 처리 중 가림막: 화면 전체를 막아 두 번 누르기·잘못 누르기 방지. quiet이면 투명(연출 화면용) */
+function busy(quiet) { const d = document.createElement('div'); d.className = 'busy' + (quiet ? ' quiet' : ''); d.innerHTML = quiet ? '' : '<div class="spin"></div><span>처리 중…</span>'; document.body.appendChild(d); return d; }
 function toast(msg, ms = 2600) {
   const d = document.createElement('div'); d.className = 'toast'; d.textContent = msg; document.body.appendChild(d);
   setTimeout(() => d.remove(), ms);
@@ -94,7 +151,10 @@ function modal(html, cls = '') {
   m.innerHTML = `<div class="sheet" role="dialog" aria-modal="true">${html}</div>`;
   m.addEventListener('click', (e) => { if (e.target === m && !m.dataset.locked) close(); });
   document.body.appendChild(m);
-  const close = () => { m.remove(); window.removeEventListener('popstate', onPop); };
+  const close = () => {
+    m.remove(); window.removeEventListener('popstate', onPop);
+    if (SWR.pending && !$('.modal')) { SWR.pending = false; const seq = routeSeq; setTimeout(() => { if (seq === routeSeq && !SWR.touched && !$('.modal')) route({ quiet: true }); }, 50); }
+  };
   const onPop = () => close();
   m.close = close;
   return m;
@@ -244,43 +304,54 @@ const SCREENS = {};
 function screen(name, opt, fn) { SCREENS[name] = Object.assign({ fn }, opt); }
 function go(hash) { if (location.hash === '#' + hash) route(); else location.hash = hash; }
 let routeSeq = 0;
-async function route() {
-  const seq = ++routeSeq;
+async function route(opt) {
+  const quiet = !!(opt && opt.quiet);
   const raw = decodeURIComponent(location.hash.replace(/^#/, '')) || 'home';
   const parts = raw.split('/');
   let name = parts[0], params = parts.slice(1);
   if (name === 'admin' && parts[1]) { name = 'admin/' + parts[1]; params = parts.slice(2); }
   if (!S.agent && name !== 'login') { LS.set('afterLogin', raw); name = 'login'; params = []; }
   const def = SCREENS[name] || SCREENS.home;
+  if (quiet && (def.noQuiet || name === 'login' || (name === 'ladder' && params.length))) return;
+  const seq = ++routeSeq;
   if (def.admin && !(S.adminMode && S.adminCode)) { go('id'); return; }
   if (!def.admin && S.adminMode && name !== 'login') { S.adminMode = false; LS.set('adminMode', false); }
-  $$('.modal').forEach((m) => m.remove());
   const main = $('#main');
-  main.innerHTML = '';
+  const y = window.scrollY;
+  if (!quiet) { $$('.modal').forEach((m) => m.remove()); SWR.touched = false; SWR.pending = false; }
+  const olds = Array.from(main.children);
   const el = document.createElement('div');
-  main.appendChild(el);
-  window.scrollTo(0, 0);
+  if (quiet) { el.style.display = 'none'; main.appendChild(el); } else { main.innerHTML = ''; main.appendChild(el); window.scrollTo(0, 0); }
   drawChrome(name);
-  let ov = null;
-  if (def.enter && !reduced()) {
+  // 입장 연출: 0.15초 안에 그려지면(저장된 값) 생략, 늦어질 때만 보여 줌
+  let ov = null, shownAt = 0;
+  const ovT = (!quiet && def.enter && !reduced()) ? setTimeout(() => {
     ov = document.createElement('div'); ov.className = 'enter';
     ov.style.background = def.color; ov.style.color = def.fg || '#EEE8D8';
     ov.innerHTML = `<span class="ring"></span><span>${esc(def.enter)}</span>`;
-    main.appendChild(ov);
-  }
-  const t0 = Date.now();
+    main.appendChild(ov); shownAt = Date.now();
+  }, 150) : null;
+  SWR.entering = true;
   try {
     await def.fn({ el, params, name });
   } catch (e) {
     if (seq !== routeSeq) return;
+    if (quiet) { el.remove(); return; }
     el.innerHTML = `${header(def.title || '오류', def.code || 'ERROR')}<div class="empty">${esc(e.message || e)}<br><br><button class="btn sm" onclick="route()">다시 시도</button></div>`;
     if (e.code === 'NO_AGENT') { LS.del('agent'); S.agent = null; go('login'); }
+  } finally { if (seq === routeSeq) SWR.entering = false; }
+  clearTimeout(ovT);
+  if (seq !== routeSeq) { if (quiet) el.remove(); return; }
+  if (quiet) {
+    if (SWR.touched || $('.modal')) { el.remove(); return; }
+    olds.forEach((o) => { if (o.parentNode === main && !o.classList.contains('enter')) o.remove(); });
+    el.style.display = ''; window.scrollTo(0, y); return;
   }
-  if (seq !== routeSeq) return;
   if (ov) {
-    const wait = Math.max(0, 650 - (Date.now() - t0)); await sleep(wait);
-    ov.style.opacity = '0'; el.classList.add('scr'); setTimeout(() => ov.remove(), 650);
+    await sleep(Math.max(0, 350 - (Date.now() - shownAt)));
+    ov.style.opacity = '0'; el.classList.add('scr'); setTimeout(() => ov.remove(), 300);
   } else el.classList.add('scr');
+  if (S.agent && !SWR.prefetched) { SWR.prefetched = true; setTimeout(() => prefetch(), 1200); }
 }
 function header(title, code, right = '') {
   return `<header class="hd"><button class="back" aria-label="뒤로" onclick="history.length>1?history.back():go('home')">${ICON.back}</button>
@@ -323,16 +394,19 @@ function evBand(code) {
 
 /* ───────── 시작 ───────── */
 async function start() {
+  // 사용자가 화면을 만지면, 뒤에서 받은 새 값으로 화면을 갈아엎지 않음(장바구니·입력 보호)
+  ['click', 'keydown', 'input', 'change'].forEach((ev) => $('#main').addEventListener(ev, () => { SWR.touched = true; }, { passive: true }));
+  const cachedBoot = peek('boot');
   try {
-    S.boot = await get('boot');
+    S.boot = cachedBoot ? await get('boot') : await net('boot', {}, ckey('boot', {}));
   } catch (e) {
     $('#main').innerHTML = `<div class="empty" style="padding-top:80px"><div class="seal" style="margin:0 auto 16px">管</div>관리국 서버에 연결하지 못했습니다.<br>${esc(e.message)}<br><br><button class="btn sm" onclick="location.reload()">다시 시도</button></div>`;
     return;
   }
   if (S.agent && !member(S.agent)) { LS.del('agent'); S.agent = null; }
-  if (S.agent) { try { await refreshMe(); } catch (e) {} }
-  window.addEventListener('hashchange', route);
-  route();
+  if (S.agent) { const pm = peek('me', { 요원번호: S.agent }); if (pm) { S.me = pm; refreshMe().catch(() => {}); } else { try { await refreshMe(); } catch (e) {} } }
+  window.addEventListener('hashchange', () => route());
+  await route();
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 }
 document.addEventListener('DOMContentLoaded', start);

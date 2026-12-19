@@ -92,7 +92,7 @@ screen('id', { title: '요원증' }, async ({ el }) => {
 /* S04 서류함 */
 const DOC_TABS = ['전체', '영수증/계산서', '이용권/식권', '확인증', '구매 의뢰서', '알림'];
 const DOC_MARK = { CF: ['券', '#22382C'], BM: ['夢', '#1B1420'], SK: ['食', '#2F5D57'], GM: ['購', '#A8322A'], IY: ['購', '#A8322A'], IM: ['購', '#A8322A'], HW: ['月', '#191C33'], GJ: ['錢', '#2A1C1A'], SD: ['梯', '#6B4A2A'], DW: ['桃', '#8A4A6A'], YD: ['讓', '#2F5D9E'] };
-screen('docs', { title: '서류함' }, async ({ el, params }) => {
+screen('docs', { title: '서류함', noQuiet: true }, async ({ el, params }) => {
   let tab = '전체', page = 0;
   if (params[0]) { try { const r = await get('doc', { 발급번호: params[0], 요원번호: S.agent }); openDoc(r.doc, { onCancel: () => draw() }); } catch (e) { fail(e); } }
   const draw = async () => {
