@@ -21,6 +21,9 @@ function renderDoc(doc) {
     case 'CF': return cafeReceipt(doc);
     case 'BM': return barTab(doc);
     case 'SK': return mealTicket(doc);
+    case 'HW': return fortuneCard(doc);
+    case 'GJ': return gwijeonCard(doc);
+    case 'IU': return (doc.내용 || {}).종류 === 'RP' ? rpUseTicket(doc) : officialDoc(doc);
     default: return officialDoc(doc);
   }
 }
@@ -200,7 +203,8 @@ function barTab(doc) {
       <span class="mono" style="font-size:10px;letter-spacing:.4em;color:#C9A55B">MODERN BAR</span><span class="serif" style="font-size:24px;font-weight:700;letter-spacing:.12em">백일몽</span><span class="serif" style="font-size:11px;color:#B5A8B2;letter-spacing:.3em">白 日 夢</span></header>
     <div class="col mono" style="gap:3px;border-top:1px solid #3A2A36;padding-top:10px"><span class="kv"><span>TAB</span><span>${esc(doc.발급번호)}</span></span><span class="kv"><span>일시</span><span>${esc(dotTime(doc))}</span></span>
       <span class="kv" style="font-family:var(--sans)"><span>손님</span><span>${esc(doc.행위 ? doc.행위.이름 : '')} 요원</span></span><span class="kv" style="font-family:var(--sans)"><span>결제 카드</span><span>${cardOf(c)}</span></span></div>
-    <div class="col" style="gap:9px;border-top:1px dashed #5A4A5A;padding-top:10px">${(c.구분 || []).map((g) => `<div class="col" style="gap:2px"><span class="between" style="font-size:13px"><span>${esc(g.구분)}</span><span class="mono" style="font-size:12px">${fmt(g.가격)}P</span></span><span style="font-size:11px;color:#B5A8B2;line-height:1.5">${esc(g.메뉴.join(', '))}</span></div>`).join('')}</div>
+    ${c.VIP ? `<div class="col" style="align-items:center;gap:2px;border-top:1px solid #C9A55B;padding-top:10px"><span class="mono" style="font-size:10px;letter-spacing:.3em;color:#C9A55B">VIP ORDER</span><span class="serif" style="font-size:15px">"사장님, 여기서부터 저기까지!"</span></div>` : ''}
+    <div class="col" style="gap:9px;border-top:1px dashed #5A4A5A;padding-top:10px">${(c.구분 || []).map((g) => `<div class="col" style="gap:2px"><span class="between" style="font-size:13px"><span>${esc(g.구분)}</span><span class="mono" style="font-size:12px">${fmt(g.가격)}P</span></span>${c.VIP ? g.메뉴.map((n) => `<span class="between" style="font-size:12px;color:#DCCFD8;padding-left:8px"><span>${esc(n)}</span><span class="mono" style="color:#8E8294">1</span></span>`).join('') : `<span style="font-size:11px;color:#B5A8B2;line-height:1.5">${esc(g.메뉴.join(', '))}</span>`}</div>`).join('')}</div>
     <div class="between" style="border-top:1px solid #C9A55B;padding-top:10px"><span style="font-size:13px;font-weight:700">이용 금액</span><span class="mono" style="font-size:22px;color:#E9CD86">${fmt(c.합계)}P</span></div>
     ${c.무료사유 ? `<div class="tiny" style="color:#B5A8B2;text-align:right">${esc(c.무료사유)} · 원래 ${fmt(c.원가)}P</div>` : ''}
     <div class="between"><span style="font-size:11px;color:#B5A8B2;line-height:1.6;white-space:nowrap">오늘 밤 계산 완료<br>자정까지 유효</span>
@@ -290,4 +294,58 @@ function itemsImage(text) {
   const body = lines.slice(3).join('\n').trim().split('\n\n').map((g) => { const l = g.split('\n'); return `<div class="col" style="gap:3px"><b style="font-size:13px;border-bottom:1px solid #1D2126;padding-bottom:2px">${esc(l[0])}</b>${l.slice(1).map((x) => `<span style="font-size:13px">${esc(x)}</span>`).join('')}</div>`; }).join('');
   return `<article class="doc-off"><div class="col" style="gap:2px"><span class="mono" style="font-size:10px;letter-spacing:.12em;color:#5F6368">K.A.P.M.B. / 총무과</span><h1 class="ttl">소지품 목록</h1><span style="font-size:12px;color:#5F6368">${esc(who2)} · ${esc(at)}</span></div>
     ${body}<div class="sign"><div class="signrow"><b>괴현상관리국 총무과장</b>${sealSvg()}</div></div></article>`;
+}
+
+/* ───────── 해월당 오늘의 패 (포인트 없음 · 밴드에 올려 인연 찾기) ───────── */
+const BOND_MARK = { 매화: '梅', 학: '鶴', 구름: '雲', 나비: '蝶', 대나무: '竹', 달: '月', 소나무: '松', 국화: '菊', 거북: '龜', 연꽃: '蓮', 물결: '波', 별: '星', 해: '日', 산: '山', 사슴: '鹿', 모란: '牡' };
+function fortuneCard(doc) {
+  const c = doc.내용 || {};
+  const proxy = doc.행위 && doc.대상 && doc.행위.번호 !== doc.대상.번호;
+  return `<article class="fortune" aria-label="오늘의 패">${cancelStamp(doc)}
+    <div class="between" style="align-items:flex-start"><div class="col" style="gap:2px"><span class="mono" style="font-size:9.5px;letter-spacing:.24em;color:#C9A55B">HAEWOLDANG · 海月堂</span>
+      <span class="serif" style="font-size:24px;font-weight:900;letter-spacing:.08em">오늘의 패</span><span style="font-size:11px;color:#B9B4C8">${esc(doc.일시표시 || '')}</span></div>
+      <svg width="44" height="44" viewBox="0 0 84 84" style="transform:rotate(6deg);opacity:.9"><circle cx="42" cy="42" r="34" fill="none" stroke="#C9A55B" stroke-width="3"/><circle cx="42" cy="42" r="27" fill="none" stroke="#C9A55B" stroke-width="1"/><text x="42" y="54" text-anchor="middle" font-family="Noto Serif KR, serif" font-weight="900" font-size="32" fill="#C9A55B">月</text></svg></div>
+    <div class="fortune-card"><div class="crop"><img src="${img(c.이미지)}" alt="${esc(c.카드)}"></div></div>
+    <div class="col" style="align-items:center;gap:2px;text-align:center"><b class="serif" style="font-size:26px;letter-spacing:.1em">${esc(c.카드)}</b>
+      <span style="font-size:12px;color:#B9B4C8">${esc(doc.대상 ? doc.대상.이름 : '')} 요원의 패${proxy ? ` · ${esc(doc.행위.이름)} 요원이 대신 뽑음` : ''}</span></div>
+    ${c.인연 ? `<div class="bond"><span class="bondmark">${esc(BOND_MARK[c.인연] || c.인연.slice(0, 1))}</span><div class="col" style="gap:2px"><span style="font-size:10.5px;color:#C9A55B;letter-spacing:.2em">오늘의 인연</span><b class="serif" style="font-size:18px">${esc(c.인연)} 문양</b><span style="font-size:11px;color:#CFC8DC;line-height:1.5">같은 문양을 지닌 이와 오늘 잘 맞습니다.</span></div></div>` : ''}
+    <span class="mono" style="font-size:9px;color:#6E6985;text-align:center;letter-spacing:.08em">No. ${esc(doc.발급번호)}</span></article>`;
+}
+
+/* ───────── 귀전 던지기 결과 (포인트 없음 · 3~5회 성공은 단계별 멘트) ───────── */
+const GJ_TIERS = {
+  3: ['中吉', '중길', '세 닢 연속! 귀전함 주변이 술렁입니다.', '#9FD3A8'],
+  4: ['大吉', '대길', '네 닢이 연달아 맞았습니다. 관리국 복도에 소문이 돕니다.', '#E9CD86'],
+  5: ['天運', '천운', '다섯 닢 전부. 오늘 하늘이 당신 편입니다.', '#F6D77A']
+};
+function gjTier(succ) { return GJ_TIERS[Math.min(5, succ)] || null; }
+function gwijeonCard(doc) {
+  const c = doc.내용 || {};
+  const s = Number(c.성공 || 0), t = gjTier(s);
+  const proxy = doc.행위 && doc.대상 && doc.행위.번호 !== doc.대상.번호;
+  const rounds = (c.라운드 || []).map((r) => `<div class="row" style="gap:5px;flex-wrap:wrap;justify-content:center">${r.순서.map((f, j) => {
+    const res = r.결과[j]; const ok = res !== undefined && res === f;
+    return `<span class="gjslot ${res === undefined ? '' : ok ? 'ok' : 'ng'}">${esc(f)}</span>`;
+  }).join('')}</div>`).join('');
+  const head = t ? `<span class="serif gjtier ${s >= 5 ? 'top' : ''}" style="color:${t[3]}">${t[0]}</span><b class="serif" style="font-size:22px;color:${t[3]}">${t[1]}</b><span style="font-size:13px;color:#E8DCC6;line-height:1.6">${t[2]}${c.실패 ? '<br><span style="color:#C8B8A0">…마지막 닢이 미끄러졌습니다.</span>' : ''}</span>`
+    : `<b class="serif" style="font-size:22px">${c.실패 ? (s ? `성공 ${s}회 뒤 실패` : '첫 닢에서 실패') : `${s}회 연속 성공`}</b>`;
+  return `<article class="gjcard ${s >= 5 ? 'gold' : ''}" aria-label="귀전 던지기 결과">${cancelStamp(doc)}
+    <div class="between"><span class="mono" style="font-size:9.5px;letter-spacing:.24em;color:#C9A55B">GWIJEON</span><span style="font-size:11px;color:#C8B8A0">${esc(doc.일시표시 || '')}</span></div>
+    <div class="col" style="align-items:center;gap:6px;text-align:center;padding:6px 0">${head}</div>
+    <div class="col" style="gap:6px">${rounds}</div>
+    <span style="font-size:12px;color:#C8B8A0;text-align:center">${esc(doc.대상 ? doc.대상.이름 : '')} 요원${proxy ? ` · ${esc(doc.행위.이름)} 요원이 대신 던짐` : ''}</span>
+    <span class="mono" style="font-size:9px;color:#7A6A58;text-align:center">No. ${esc(doc.발급번호)}</span></article>`;
+}
+
+/* ───────── RP 효과 사용증 (쿠폰 모양 · 밴드 RP에 붙임) ───────── */
+function rpUseTicket(doc) {
+  const c = doc.내용 || {};
+  const names = c.목록 || [c.품목];
+  return `<article class="rpticket" aria-label="RP 효과 사용증">${cancelStamp(doc)}
+    <div class="rp-l"><span class="serif" style="font-size:22px;font-weight:900;writing-mode:vertical-rl;letter-spacing:.3em;color:#7A1F1A">使用證</span></div>
+    <div class="rp-r"><span class="mono" style="font-size:9.5px;letter-spacing:.2em;color:#7A1F1A">K.A.P.M.B. · RP 효과 사용증</span>
+      <div class="col" style="gap:4px">${names.map((n) => `<b class="serif" style="font-size:17px">${esc(n)}</b>`).join('')}</div>
+      ${c.설명 ? `<span style="font-size:11.5px;color:#4A4E52;line-height:1.55">${esc(c.설명)}</span>` : ''}
+      <div class="between" style="font-size:11px;color:#5F6368;border-top:1px dashed #C9B9A0;padding-top:6px"><span>${esc(doc.대상 ? doc.대상.이름 : '')} 요원 · ${esc(dotTime(doc))}</span><span class="mono">${esc(doc.발급번호)}</span></div>
+      <span style="font-size:10.5px;color:#7A1F1A">사용 완료 · 스토리 RP에 붙여 주세요</span></div></article>`;
 }

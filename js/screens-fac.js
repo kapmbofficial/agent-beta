@@ -88,7 +88,7 @@ screen('cafe', { title: '카페 [일상]', enter: '카페 [일상] 문을 여는
       ${cat.무료기간 ? `<div class="ev-band" style="margin:0 0 10px">${esc(cat.무료기간)} · 무료</div>` : ''}
       <div data-card></div><div style="height:10px"></div>${cat.무료기간 ? '' : couponSelect(cat.쿠폰)}
       <div class="acts"><button class="btn ghost" data-x>더 고르기</button><button class="btn" data-pay>결제</button></div>`);
-    const cp = cardPicker($('[data-card]', m));
+    const cp = cardPicker($('[data-card]', m), null, 'CF');
     $('[data-x]', m).onclick = () => m.close();
     $('[data-pay]', m).onclick = async () => {
       const coupon = $('[data-coupon]', m) ? $('[data-coupon]', m).value : '';
@@ -157,12 +157,12 @@ screen('bar', { title: '모던 BAR 백일몽', enter: '백일몽 문을 여는 �
     {
       const m = modal(`<h3>${vip ? 'VIP · 여기서부터 저기까지' : '오늘 밤 계산'}</h3><div class="between" style="font-weight:700;margin-bottom:12px"><span>이용 금액</span><span class="mono" style="font-size:18px">${cat.무료기간 ? `<s class="sub">${P(sum)}</s> 0P` : P(sum)}</span></div>
         <div data-card></div><div style="height:10px"></div>${cat.무료기간 ? '' : couponSelect(cat.쿠폰)}<div class="acts"><button class="btn ghost" data-x>더 고르기</button><button class="btn gold" data-ok>결제</button></div>`);
-      const cp = cardPicker($('[data-card]', m));
+      const cp = cardPicker($('[data-card]', m), null, 'BM');
       $('[data-x]', m).onclick = () => m.close();
       $('[data-ok]', m).onclick = async () => {
         if (!(await confirmBox({ title: cat.무료기간 ? '무료로 계산합니다' : `${P(sum)}를 사용합니다`, body: `결제 카드: <b>${esc(cp.label())}</b>`, ok: '결제' }))) return;
         const menu = []; picked.forEach((n, id) => { for (let i = 0; i < n; i++) menu.push(id); });
-        try { const r = await post('bar.order', { 주문요원: S.agent, 카드주인: cp.get(), 메뉴: menu, 쿠폰ID: ($('[data-coupon]', m) || {}).value || undefined }); m.close(); refreshMe(); openDoc(r.doc, { onClose: () => route() }); }
+        try { const r = await post('bar.order', { 주문요원: S.agent, 카드주인: cp.get(), 메뉴: menu, VIP: !!vip, 쿠폰ID: ($('[data-coupon]', m) || {}).value || undefined }); m.close(); refreshMe(); openDoc(r.doc, { onClose: () => route() }); }
         catch (e) { fail(e); if (e.code === 'BAR_DONE') { m.close(); route(); } }
       };
       if (vip) { const x = $('[data-x]', m); x.onclick = () => { picked.clear(); m.close(); draw(); }; }
@@ -177,16 +177,16 @@ screen('cafeteria', { title: '구내식당', enter: '구내식당 문을 여는 
   const fx = await cached('effects', () => get('effects'));
   const stamps = `<div class="panel col"><div class="between"><b>특별 스탬프</b><span class="small sub">${me.스탬프} / ${me.스탬프필요}</span></div>
     <div class="row" style="gap:8px">${Array.from({ length: me.스탬프필요 }, (_, i) => `<span style="width:40px;height:40px;border-radius:50%;border:2px ${i < me.스탬프 ? 'solid #C8453A' : 'dashed #C9C4B8'};display:flex;align-items:center;justify-content:center;font-family:var(--serif);font-weight:900;color:#C8453A">${i < me.스탬프 ? '食' : ''}</span>`).join('')}</div>
-    ${me.스탬프 >= me.스탬프필요 ? '<button class="btn full" data-redeem>간식 뽑기권 받기</button>' : '<span class="tiny sub">5개를 모으면 특별 간식 뽑기권 1장 (소지품에서 뽑기)</span>'}</div>`;
+    ${me.스탬프 >= me.스탬프필요 ? '<button class="btn full" data-redeem>간식 뽑기권 받기</button>' : '<span class="tiny sub">특식을 먹을 때마다 1개 · 5개를 모으면 특별 간식 뽑기권 1장 (소지품에서 뽑기)</span>'}</div>`;
   let ticket = null;
   if (me.오늘.식권) { try { ticket = (await get('doc', { 발급번호: me.오늘.식권, 요원번호: S.agent })).doc; } catch (e) {} }
   if (!me.구내식당열림) {
     el.innerHTML = `${header('구내식당', 'WELFARE / CAFETERIA')}<section class="dark" style="background:#2F5D57;color:#F4EFE4;align-items:center;text-align:center;padding:30px 20px">
-      <svg width="64" height="64" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.3"><path d="${ICO.구내식당}"/></svg><p class="lead" style="font-size:20px">오늘은 무료로 먹는 날</p><span class="small" style="color:#C9DBD5">토요일에 식권 받으러 오세요. 매주 토요일은 [특이한] 특식 날!</span></section>${stamps}`;
+      <svg width="64" height="64" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.3"><path d="${ICO.구내식당}"/></svg><p class="lead" style="font-size:20px">오늘은 무료로 먹는 날</p><span class="small" style="color:#C9DBD5">특식 날(${esc(me.특식요일 || '토요일')})에 식권 받으러 오세요. [특이한] 특식이 나와요!</span></section>${stamps}`;
   } else {
     el.innerHTML = `${header('구내식당', 'WELFARE / CAFETERIA')}${evBand('SK')}
       <section class="dark" style="background:#2F5D57;color:#F4EFE4"><div class="between"><span class="row small"><span class="teamdot" style="background:#9FD3A8"></span>배식 중</span><span class="mono tiny" style="color:#C9DBD5">${clock().date}</span></div>
-        <p class="lead">${me.토요일 ? '<span style="font-size:11px;font-weight:700;color:#fff;background:#C8553D;border-radius:3px;padding:2px 6px;vertical-align:middle;font-family:var(--sans)">특식</span> 오늘은 [특이한] 특별 음식 날' : '오늘의 식권 (시험용으로 열림)'}</p>
+        <p class="lead">${me.특식날 ? '<span style="font-size:11px;font-weight:700;color:#fff;background:#C8553D;border-radius:3px;padding:2px 6px;vertical-align:middle;font-family:var(--sans)">특식</span> 오늘은 [특이한] 특별 음식 날' : '오늘의 식권 (시험용으로 열림)'}</p>
         <span class="small" style="color:#C9DBD5;line-height:1.6">식권 ${fx.무료기간 ? '0P (' + esc(fx.무료기간) + ')' : P(fx.식권가격)} · 사는 순간 식후 효과가 함께 찍혀 나와요. 100자 내외 로그는 밴드에.</span></section>
       <div class="split"><div data-area style="display:flex;justify-content:center;${ticket ? 'padding:18px 0' : ''}">${ticket ? `<div data-t style="cursor:pointer">${mealTicket(ticket)}</div>` : ''}</div>
       <div>${ticket ? '<div class="status"><span class="lamp off"></span><span>오늘 식권은 이미 받았어요 (하루 1번)</span></div>' : `<div class="panel col"><div data-card></div><button class="btn full" data-buy>식권 사기</button></div>`}${stamps}</div></div>`;
@@ -195,7 +195,7 @@ screen('cafeteria', { title: '구내식당', enter: '구내식당 문을 여는 
   const rd = $('[data-redeem]', el); if (rd) rd.onclick = async () => { try { await post('stamp.redeem', { 요원번호: S.agent }); toast('간식 뽑기권을 받았어요. 소지품에서 뽑을 수 있어요.'); route(); } catch (e) { fail(e); } };
   const bb = $('[data-buy]', el);
   if (bb) {
-    const cp = cardPicker($('[data-card]', el));
+    const cp = cardPicker($('[data-card]', el), null, 'SK');
     bb.onclick = async () => {
       if (!(await confirmBox({ title: fx.무료기간 ? '무료 식권을 받습니다' : `${P(fx.식권가격)}를 사용합니다`, body: `결제 카드: <b>${esc(cp.label())}</b><br><span class="small sub">식권은 취소할 수 없어요.</span>`, ok: '식권 사기' }))) return;
       let r;

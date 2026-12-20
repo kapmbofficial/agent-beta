@@ -7,10 +7,12 @@ function gameStatusLine(me, recvName) {
     : `<div class="status"><span class="lamp"></span><span>오늘 뽑기 가능 <span class="sub">(해월당·귀전 둘 중 1회)</span></span></div>`;
 }
 /** 대신 해 주기 목록에서 뺄 요원: 나 + 오늘 이미 게임한 요원 */
-async function availableExclude() {
-  let done = [];
-  try { done = (await get('game.today', {}, { fresh: true })).게임함 || []; } catch (e) {}
-  return [String(S.agent)].concat(done.map(String));
+async function availableExclude(key) {
+  let t = { 게임함: [], 허용: {} };
+  try { t = await get('game.today', {}, { fresh: true }); } catch (e) {}
+  const allow = ((t.허용 || {})[key] || []).map(String);
+  const done = (key === 'SD' ? t.사다리함 : t.게임함) || [];
+  return S.boot.멤버.map((m) => String(m.번호)).filter((no) => no === String(S.agent) || done.map(String).includes(no) || !allow.includes(no));
 }
 async function recentOf(code, n = 5) {
   try { const r = await get('ledger', { 요원번호: S.agent, 기간: '전체' }); return r.줄.filter((x) => x.코드 === code).slice(0, n); } catch (e) { return []; }
@@ -53,17 +55,19 @@ screen('haewoldang', { title: '해월당', enter: '해월당 문을 여는 중�
     stage.innerHTML = `<div class="col" style="align-items:center;gap:10px;padding:8px 4px"><div class="hwcard reveal"><img src="${img(c.이미지)}" alt="${esc(c.카드)}"></div>
       <b class="serif fade" style="font-size:24px;animation-delay:.5s">${esc(c.카드)}</b><span class="mono fade" style="font-size:20px;color:${c.포인트 < 0 ? '#F0A49A' : '#E9CD86'};animation-delay:.6s">${sgn(c.포인트)}P</span>
       ${desc ? `<p class="fade" style="margin:2px 0 0;max-width:420px;font-size:14px;line-height:1.75;color:#DCD5C3;white-space:pre-line;animation-delay:.8s">${esc(desc)}</p>` : ''}
+      ${c.인연 ? `<div class="fade row" style="gap:10px;align-items:center;border:1px solid rgba(201,165,91,.5);border-radius:10px;padding:8px 12px;animation-delay:.9s"><span class="bondmark" style="width:36px;height:36px;font-size:17px">${esc(BOND_MARK[c.인연] || c.인연.slice(0, 1))}</span><span class="small" style="color:#E9CD86;text-align:left">오늘의 인연 <b>${esc(c.인연)} 문양</b><br><span style="color:#B9B4C8">같은 문양을 받은 사람을 밴드에서 찾아보세요</span></span></div>` : ''}
       <span class="small fade" style="color:#B9B4C8;animation-delay:1s">${self ? '' : esc(recv.이름) + ' 요원 · '}이용료 ${P(c.이용료)} · 순변동 ${sgn(c.포인트 - c.이용료)}P</span>
       <span class="tiny fade" style="color:#8E89A0;animation-delay:1.1s">카드를 누르면 크게 볼 수 있어요</span>
-      <button class="btn gold sm fade" style="animation-delay:1.2s" data-back>확인</button></div>`;
+      <div class="row fade" style="gap:8px;animation-delay:1.2s"><button class="btn gold sm" data-fortune>오늘의 패 저장</button><button class="btn ghost sm" style="color:#EDE7D6;border-color:#5A5C78" data-back>확인</button></div></div>`;
     $('[data-back]', stage).onclick = () => route();
+    $('[data-fortune]', stage).onclick = () => openDoc(r.doc, { note: '밴드 해월당 글에 올려 같은 문양의 인연을 찾아보세요' });
     // 카드를 누르면 크게 (카드 그림 안의 설명을 읽기 쉽게)
     $('.hwcard', stage).style.cursor = 'zoom-in';
     $('.hwcard', stage).onclick = () => { const m = modal(`<img src="${img(c.이미지)}" alt="${esc(c.카드)}" style="max-width:min(92vw,460px);max-height:80vh;border-radius:12px;box-shadow:0 10px 30px rgba(0,0,0,.5)"><button class="btn ghost full" style="color:#fff;border-color:#6B7780;max-width:360px" data-x>닫기</button>`, 'docwin'); $('[data-x]', m).onclick = () => m.close(); };
     refreshMe();
   };
   $('[data-mine]', el).onclick = () => run(me.요원);
-  $('[data-other]', el).onclick = async () => { const a = await pickAgent({ title: '누구에게 카드를 뽑아 줄까요?', exclude: await availableExclude(), note: '오늘 아직 해월당·귀전을 안 한 요원만 보여요' }); if (a) run(a); };
+  $('[data-other]', el).onclick = async () => { const a = await pickAgent({ title: '누구에게 카드를 뽑아 줄까요?', exclude: await availableExclude('HW'), note: '대신 뽑기를 허용했고, 오늘 아직 해월당·귀전을 안 한 요원만 보여요' }); if (a) run(a); };
 });
 
 /* S11 귀전 던지기 */
@@ -102,25 +106,25 @@ screen('gwijeon', { title: '귀전 던지기', noQuiet: true, enter: '귀전함 
         <div class="panel col"><div class="between"><span class="small sub">받을 요원</span><div class="seg"><button class="${String(recv.번호) === String(S.agent) ? 'on' : ''}" data-me>나</button><button class="${String(recv.번호) !== String(S.agent) ? 'on' : ''}" data-other>대신 던져 주기</button></div></div>
         ${String(recv.번호) !== String(S.agent) ? `<div class="row small">${photo(recv, 'xs')} <b>${esc(label(recv))}</b> 요원에게</div>` : ''}
         <div class="between small"><span class="sub">참가비</span><b>${feeFor() ? P(feeFor()) : `0P (${String(recv.번호) === String(S.agent) && info.첫이용무료 ? '첫 이용' : esc(info.무료기간 || '무료')})`}</b></div></div>` : ''}
-      ${g && st === '실패대기' ? `<div class="panel col"><b>틀렸습니다!</b><span class="small sub">"진짜 찐막" 쿠폰으로 한 번 더 던질 수 있어요.</span>
-        <button class="btn gold full" data-coupon>쿠폰 쓰고 한 번 더</button><button class="btn ghost full" data-stop>그만하기 (${P(payout(s, true, feeFor()))} 받기)</button></div>` : ''}
+      ${g && st === '실패대기' ? `<div class="panel col"><b>틀렸습니다!</b>${String(game.받는요원.번호) === String(S.agent) && String(game.던지는요원.번호) === String(S.agent) ? `<span class="small sub">"진짜 찐막" 쿠폰으로 한 번 더 던질 수 있어요.</span>
+        <button class="btn gold full" data-coupon>쿠폰 쓰고 한 번 더</button>` : '<span class="small sub">대신 던질 때는 쿠폰을 쓸 수 없어요.</span>'}<button class="btn ghost full" data-stop>그만하기 (${P(payout(s, true, feeFor()))} 받기)</button></div>` : ''}
       ${!(g && st === '실패대기') && !(g && g.끝) ? `<div class="panel col"><div class="between"><b>순서 적기</b><span class="small sub">남은 칸 ${remain() - seq.length}</span></div>
         <div class="row" style="gap:8px;flex-wrap:wrap" data-seq>${Array.from({ length: remain() }, (_, i) => seq[i] ? `<span class="seqslot ${seq[i] === '앞' ? 'f' : 'b'}">${seq[i]}</span>` : '<span class="seqslot"></span>').join('')}</div>
         <div class="row"><button class="btn grow" style="background:#C9A55B;color:#2A1C1A" data-add="앞">앞</button><button class="btn grow" style="background:#5A3A2A" data-add="뒤">뒤</button></div>
         <div class="row"><button class="btn ghost sm grow" data-del ${seq.length ? '' : 'disabled'}>칸 지우기</button><button class="btn sm grow" data-throw ${seq.length ? '' : 'disabled'}>던지기 (${seq.length}개)</button></div>
         ${g && s > 0 ? `<button class="btn ghost full" data-stop>그만하고 받기 · ${P(payout(s, false, feeFor()))}</button>` : ''}</div>` : ''}
-      ${g && g.끝 ? `<div class="panel col">${lastDoc ? '<button class="btn gold full" data-doc>확인증 보기</button>' : ''}<button class="btn ghost full" data-again>처음으로</button></div>` : ''}
+      ${g && g.끝 ? `<div class="panel col">${lastDoc ? '<button class="btn gold full" data-doc>결과 이미지 저장</button>' : ''}<button class="btn ghost full" data-again>처음으로</button></div>` : ''}
       ${mode === 'practice' ? '<div class="panel small sub" style="line-height:1.7">· 연습은 포인트가 움직이지 않아요. 순서를 적고 던져서 몇 개 맞는지만 봅니다.</div>' : `<div class="panel small sub" style="line-height:1.7">· 적은 걸 전부 맞히면 <b>그만하고 받기 / 이어서 더 던지기</b>를 고릅니다.<br>· 첫 판에 틀리면 참가비를 돌려드려요(순 0). 성공한 뒤 틀리면 첫 성공 ${P(info.첫성공)}만.<br>· 앱을 닫아도 판은 이어집니다. 자정까지 안 끝내면 자동으로 받습니다.</div>`}
       </div></div>`;
     $$('[data-m]', el).forEach((b) => (b.onclick = () => { if (b.dataset.m === mode) return; mode = b.dataset.m; seq = []; last = null; draw(); }));
     const q = (s2) => $(s2, el);
     if (q('[data-me]')) q('[data-me]').onclick = () => { recv = S.me.요원; draw(); };
-    if (q('[data-other]')) q('[data-other]').onclick = async () => { const a = await pickAgent({ title: '누구에게 던져 줄까요?', exclude: await availableExclude(), note: '오늘 아직 해월당·귀전을 안 한 요원만 보여요' }); if (a) { recv = a; draw(); } };
+    if (q('[data-other]')) q('[data-other]').onclick = async () => { const a = await pickAgent({ title: '누구에게 던져 줄까요?', exclude: await availableExclude('GJ'), note: '대신 던지기를 허용했고, 오늘 아직 해월당·귀전을 안 한 요원만 보여요' }); if (a) { recv = a; draw(); } };
     $$('[data-add]', el).forEach((b) => (b.onclick = () => { if (seq.length < remain()) { seq.push(b.dataset.add); draw(); } }));
     if (q('[data-del]')) q('[data-del]').onclick = () => { seq.pop(); draw(); };
     if (q('[data-throw]')) q('[data-throw]').onclick = doThrow;
     $$('[data-stop]', el).forEach((b) => (b.onclick = doStop));
-    if (q('[data-coupon]')) q('[data-coupon]').onclick = async () => { try { const r = await post('gwijeon.coupon', { 판ID: game.판ID }); game = r.판; seq = []; draw('쿠폰을 썼습니다. 다시 적어 던지세요.'); } catch (e) { fail(e); } };
+    if (q('[data-coupon]')) q('[data-coupon]').onclick = async () => { try { const r = await post('gwijeon.coupon', { 판ID: game.판ID, 요원번호: S.agent }); game = r.판; seq = []; draw('쿠폰을 썼습니다. 다시 적어 던지세요.'); } catch (e) { fail(e); } };
     if (q('[data-again]')) q('[data-again]').onclick = async () => { seq = []; last = null; lastDoc = null; game = null; info = await get('gwijeon.active', { 요원번호: S.agent }); await refreshMe(); draw(); };
     if (q('[data-doc]')) q('[data-doc]').onclick = () => openDoc(lastDoc);
   };
@@ -150,6 +154,12 @@ screen('gwijeon', { title: '귀전 던지기', noQuiet: true, enter: '귀전함 
     return `<div class="col" style="align-items:center"><div class="row" style="gap:8px;justify-content:center;flex-wrap:wrap">${results.map((f) => `<div style="transform:scale(.62);margin:-18px -14px">${coinHTML(f)}</div>`).join('')}</div>
       <div class="row" style="gap:6px;margin-top:10px">${slotRow(seqUsed, results)}</div><b style="margin-top:8px;color:${allOk ? '#9FD3A8' : '#F0A49A'}">${allOk ? '모두 맞힘' : '틀림'}</b></div>`;
   };
+  // 끝났을 때 멘트: 3~5회 성공은 단계별(중길·대길·천운)
+  const endMsg = (succN, failed) => {
+    const t = gjTier(succN);
+    if (t) return `<span class="serif" style="color:${t[3]};font-size:${succN >= 5 ? 30 : 24}px;font-weight:900">${t[0]} · ${t[1]}</span><br>${t[2]}${failed ? '<br><span style="font-size:14px;color:#C8B8A0">…마지막 닢이 미끄러졌습니다.</span>' : ''}`;
+    return failed ? (succN ? `성공 ${succN}회 뒤 실패 · ${P(info.첫성공)} 받음` : '첫 판 실패 · 참가비 반환') : `${succN}회 연속 성공!`;
+  };
   const doThrow = async () => {
     const used = seq.slice();
     $$('button', el).forEach((b) => (b.disabled = true));
@@ -172,7 +182,7 @@ screen('gwijeon', { title: '귀전 던지기', noQuiet: true, enter: '귀전함 
       await reveal(t0, used, r.결과); seq = [];
       last = { seq: used, res: r.결과 };
       game = r.판;
-      if (r.끝) { game.끝 = true; lastDoc = r.doc || null; draw(r.실패 ? (r.판.성공 ? `성공 ${r.판.성공}회 뒤 실패 · ${P(info.첫성공)} 받음` : '첫 판 실패 · 참가비 반환') : `${r.판.성공}회 연속 성공!`); refreshMe(); }
+      if (r.끝) { game.끝 = true; lastDoc = r.doc || null; draw(endMsg(r.판.성공, r.실패)); refreshMe(); }
       else if (r.실패) draw('틀렸습니다!');
       else draw(`모두 맞혔습니다! 성공 ${r.판.성공}회 · 그만 받을지, 더 던질지 고르세요`);
     } catch (e) { fail(e); draw(); }
@@ -180,7 +190,7 @@ screen('gwijeon', { title: '귀전 던지기', noQuiet: true, enter: '귀전함 
   const doStop = async () => {
     const s = succ(); const failedState = game.상태 === '실패대기';
     if (!(await confirmBox({ title: '그만하고 받을까요?', body: `${P(payout(s, failedState, feeFor()))}를 받고 판을 끝냅니다.`, ok: '받기' }))) return;
-    try { const r = await post('gwijeon.stop', { 판ID: game.판ID, 요원번호: S.agent }); game = r.판; game.끝 = true; lastDoc = r.doc || null; draw(`판을 끝냈습니다 · ${P(payout(s, failedState, feeFor()))} 받음`); refreshMe(); } catch (e) { fail(e); }
+    try { const r = await post('gwijeon.stop', { 판ID: game.판ID, 요원번호: S.agent }); game = r.판; game.끝 = true; lastDoc = r.doc || null; draw(endMsg(s, failedState) + ` · ${P(payout(s, failedState, feeFor()))} 받음`); refreshMe(); } catch (e) { fail(e); }
   };
   if (game) { recv = member(game.받는요원.번호) || recv; }
   draw(game ? '진행 중인 판이 있습니다 · 그 자리부터 이어서' : '');
@@ -234,16 +244,36 @@ async function ladderBoard(el, no) {
       <div class="row" style="gap:6px;margin-bottom:10px">${b.칸.map((s) => {
         const me2 = s.요원 && s.요원.번호 === String(S.agent);
         const bn = beastOf(b, s.칸);
-        return `<button class="slotbtn grow ${s.요원 ? 'taken' : ''} ${me2 ? 'me' : ''}" data-slot="${s.칸}" ${s.요원 || b.상태 !== '모집' || mine ? 'disabled' : ''}><span class="tiny">${esc(bn)}</span>${s.요원 ? photo(s.요원, 'xs') + `<b>${esc(s.요원.이름.split(' ')[0])}</b>` : '<b>빈 자리</b>'}</button>`;
+        return `<button class="slotbtn grow ${s.요원 ? 'taken' : ''} ${me2 ? 'me' : ''}" data-slot="${s.칸}" ${s.요원 || b.상태 !== '모집' ? 'disabled' : ''}><span class="tiny">${esc(bn)}</span>${s.요원 ? photo(s.요원, 'xs') + `<b>${esc(s.요원.이름.split(' ')[0])}</b>` : '<b>빈 자리</b>'}</button>`;
       }).join('')}</div>
       <div class="lad" data-lad>${ladderSvg(b, done, done && mine ? mine : 0)}</div></section></div>
     <div><div class="panel col">${b.상태 === '모집' ? `<div class="between"><span class="small sub">참가 ${b.참가수}/5 · 연 요원 ${esc(label(b.연요원))}</span></div>
-      ${mine ? `<span class="small">${esc(beastOf(b, mine))}(으)로 참가 중 · 5명이 모이면 자동 시작</span><button class="btn ghost full" data-leave>빠지기 (참가비 환불)</button>` : `<span class="small">빈 신수를 눌러 참가하세요 · 참가비 ${r.내참가비 ? P(r.내참가비) : '0P (무료)'}</span>`}
+      ${mine ? `<span class="small">${esc(beastOf(b, mine))}(으)로 참가 중 · 빈 신수를 누르면 다른 요원을 넣을 수 있어요 · 5명이 모이면 자동 시작</span><button class="btn ghost full" data-leave>빠지기 (참가비 환불)</button>` : `<span class="small">빈 신수를 눌러 참가하거나 다른 요원을 넣으세요 · 내 참가비 ${r.내참가비 ? P(r.내참가비) : '0P (무료)'}</span>`}
       <button class="btn full" data-share>${ICON.copy} 판 링크 · 모집 공고</button>` : ''}
       ${done ? '<button class="btn full" data-board>결과판 이미지</button>' : ''}
       <button class="btn ghost full" onclick="go('ladder')">판 목록</button></div></div></div>`;
+  // 다른 요원 넣기 (사다리 대신 넣기를 허용한 요원만, 참가비는 그 요원 지갑에서)
+  const addOther = async (slot) => {
+    const onBoard = b.칸.filter((x) => x.요원).map((x) => String(x.요원.번호));
+    const ex = (await availableExclude('SD')).concat(onBoard);
+    const a = await pickAgent({ title: `${beastOf(b, slot)} 자리에 누구를 넣을까요?`, exclude: ex, note: '사다리 대신 넣기를 허용했고 오늘 사다리를 안 한 요원만 보여요. 참가비는 그 요원이 냅니다.' });
+    if (!a) return;
+    if (!(await confirmBox({ title: `${a.이름} 요원을 ${beastOf(b, slot)}(으)로 넣을까요?`, body: '참가비는 그 요원 잔액에서 빠지고, 서류함에 알림이 갑니다.', ok: '넣기' }))) return;
+    try {
+      const x = await post('ladder.join', { 판번호: b.판번호, 칸: slot, 참가요원: a.번호, 넣는요원: S.agent });
+      if (x.시작) { await ladderBoard(el, no); ladderFinale(x.판); } else { toast(`${a.이름} 요원을 넣었습니다.`); ladderBoard(el, no); }
+    } catch (e) { fail(e); ladderBoard(el, no); }
+  };
   $$('[data-slot]', el).forEach((btn) => (btn.onclick = async () => {
     const slot = Number(btn.dataset.slot);
+    if (mine || r.오늘참가) { addOther(slot); return; }
+    const m2 = modal(`<h3>${esc(beastOf(b, slot))} 자리</h3><div class="col" style="gap:8px"><button class="btn full" data-me>내가 참가</button><button class="btn ghost full" data-other>다른 요원 넣기</button></div><div class="acts"><button class="btn ghost" data-x>닫기</button></div>`);
+    const goMe = await new Promise((res) => {
+      $('[data-x]', m2).onclick = () => { m2.close(); res(false); };
+      $('[data-other]', m2).onclick = () => { m2.close(); res(false); addOther(slot); };
+      $('[data-me]', m2).onclick = () => { m2.close(); res(true); };
+    });
+    if (!goMe) return;
     if (!(await confirmBox({ title: `${beastOf(b, slot)}(으)로 참가할까요?`, body: `참가비 ${r.내참가비 ? P(r.내참가비) : '0P (무료)'}${r.오늘참가 ? '<br><span class="minus small">오늘 이미 다른 판에 참가했어요.</span>' : ''}`, ok: '참가' }))) return;
     try {
       const x = await post('ladder.join', { 판번호: b.판번호, 칸: slot, 요원번호: S.agent });

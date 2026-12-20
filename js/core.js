@@ -231,7 +231,7 @@ function pickAgent({ title = '요원 선택', exclude = [], note = '' } = {}) {
   });
 }
 /** 결제 카드 선택 부품: 반환 {html, get()} — 다른 요원 카드는 잔액을 보여 주지 않음 */
-function cardPicker(container, onChange) {
+function cardPicker(container, onChange, key) {
   let owner = null;
   const draw = () => {
     container.innerHTML = `<div class="col" style="gap:6px"><span class="small sub">결제 카드</span>
@@ -239,7 +239,13 @@ function cardPicker(container, onChange) {
       ${owner ? `<div class="row small">${photo(owner, 'xs')} <b>${esc(label(owner))}</b> 요원 카드 <button class="btn ghost sm" data-chg>바꾸기</button></div>
       <div class="tiny sub">카드 주인에게 결제 문자 알림이 갑니다. 잔액은 보이지 않아요.</div>` : ''}</div>`;
     $('[data-mine]', container).onclick = () => { owner = null; draw(); onChange && onChange(); };
-    const pick = async () => { const a = await pickAgent({ title: '누구의 카드로 낼까요?', exclude: [S.agent] }); if (a) { owner = a; draw(); onChange && onChange(); } };
+    const pick = async () => {
+      let allow = null;
+      try { allow = ((await get('game.today', {}, { fresh: true })).허용 || {})[key]; } catch (e) {}
+      const ex = S.boot.멤버.map((m) => String(m.번호)).filter((no) => no === String(S.agent) || (key && allow && !allow.map(String).includes(no)));
+      const a = await pickAgent({ title: '누구의 카드로 낼까요?', exclude: ex, note: key ? '카드 결제를 허용한 요원만 보여요' : '' });
+      if (a) { owner = a; draw(); onChange && onChange(); }
+    };
     $('[data-other]', container).onclick = pick;
     const c = $('[data-chg]', container); if (c) c.onclick = pick;
   };
@@ -386,7 +392,7 @@ async function route(opt) {
   } else el.classList.add('scr');
   if (S.afterRoute) { const f = S.afterRoute; S.afterRoute = null; f(); }
   if (S.agent && !SWR.prefetched) { SWR.prefetched = true; prefetch(); }
-  if (S.agent && name === 'home' && !S.adminMode && !LS.get('guide:' + S.agent, false)) setTimeout(() => { if (currentName() === 'home' && !$('.modal')) showGuide(); }, 400);
+  if (S.agent && name === 'home' && !S.adminMode && !LS.get(guideKey(), false)) setTimeout(() => { if (currentName() === 'home' && !$('.modal')) showGuide(); }, 400);
 }
 function header(title, code, right = '') {
   return `<header class="hd"><button class="back" aria-label="뒤로" onclick="history.length>1?history.back():go('home')">${ICON.back}</button>
@@ -407,25 +413,35 @@ function drawChrome(name) {
   const me = S.me ? S.me.요원 : member(S.agent);
   const groups = S.adminMode ? ADMIN_MENU : MENU;
   $('#side').innerHTML = `<div class="side-logo"><div class="seal">管</div><div class="col" style="gap:0"><span class="mono" style="font-size:9.5px;letter-spacing:.12em;color:#B8C2C9">K.A.P.M.B. INTRANET</span><span class="serif" style="font-size:17px;font-weight:700">괴현상관리국</span></div></div>
-    <div class="side-me" onclick="go('id')">${photo(me, 'sm')}<div class="col" style="gap:2px;min-width:0"><b style="font-size:14px">${esc(me ? me.이름 : '')}</b>
+    <div class="side-me" onclick="go('id')">${photo(me, 'sm')}<div class="col" style="gap:2px;min-width:0"><b style="font-size:14px">${esc(me ? me.이름 : '')}${dongBadge(S.me)}</b>
       <span class="tiny" style="color:#DCE3E8">${me ? `<span class="teamdot" style="background:${teamColor(me.팀)}"></span> ${esc(me.팀)}팀 · ${esc(me.직급)}` : ''}</span>
       <span class="mono" style="font-size:13px">${S.me ? P(S.me.잔액) : ''}</span></div></div>
     <div class="side-g">${S.adminMode ? `<a class="top" href="#id">요원으로 돌아가기</a>` : `<a class="top ${navOn('home')}" href="#home">홈</a><a class="top ${navOn('docs')}" href="#docs">서류함${unread ? ' •' : ''}</a>`}</div>
     ${groups.map((g) => `<div class="side-g"><span class="t">${esc(g.title)}</span>${g.items.map(([n, h]) => `<a href="#${h}" class="${name === h || (h.includes('/') && name === h.split('/')[0] && 0) ? 'on' : ''}">${esc(n)}</a>`).join('')}</div>`).join('')}`;
 }
 
+/** 동화율 표시 (운영진이 값을 넣은 요원만, 60% 이상은 붉게) */
+function dongBadge(me) {
+  if (!me || me.동화율 === null || me.동화율 === undefined) return '';
+  const v = Number(me.동화율), hi = v >= 60;
+  return ` <span class="dong ${hi ? 'hi' : ''}" title="동화율">동화율 ${v}%</span>`;
+}
+
 /* ───────── 처음 쓰는 요원 안내 (4장) ───────── */
+/* 안내서: 기능이 바뀌면 GUIDE와 GUIDE_VER를 같이 고친다 (버전이 오르면 모두에게 한 번 다시 뜸) */
+const GUIDE_VER = 2;
 const GUIDE = [
-  ['管', '관리국 인트라넷에 오신 것을 환영합니다', '복지 포인트로 시설을 이용하고, 게임을 하고, 보고서 보상을 받는 곳입니다.<br>아래 <b>홈 · 서류함 · 요원증</b> 메뉴와 홈의 아이콘으로 다닙니다. PC에서는 왼쪽 메뉴를 씁니다.'],
-  ['✓', '포인트가 빠지기 전엔 꼭 확인창이 뜹니다', '[확인]을 누르면 <b>"처리 중…"</b> 화면이 잠깐 덮습니다. 여러 요원이 동시에 쓰면 몇 초 걸릴 수 있어요.<br><b>그대로 기다리면 됩니다.</b> 다시 누를 필요 없고, 두 번 빠지지도 않습니다.'],
-  ['券', '서류는 밴드 RP에 붙이세요', '이용권 · 계산서 · 확인증은 <b>서류함</b>에 보관됩니다. [이미지 저장]으로 받아 밴드 게시글에 붙이면 됩니다.<br>잘못 샀다면 <b>10분 안에 [취소]</b>할 수 있어요.'],
-  ['☖', '홈 화면에 추가해 두면 앱처럼 열립니다', '밴드 앱 안 브라우저보다 <b>크롬 · 사파리</b>에서 여는 게 좋아요. 요원증 화면의 [홈 화면에 추가하는 방법]을 참고하세요.<br>안내는 요원증 화면에서 다시 볼 수 있습니다.']
+  ['管', '관리국 인트라넷에 오신 것을 환영합니다', '복지 포인트로 시설을 이용하고, 게임을 하고, 보고서 보상을 받는 곳입니다.<br>아래 <b>홈 · 서류함 · 요원증</b> 메뉴로 다닙니다. <b>크롬·사파리</b>로 열고 홈 화면에 추가해 두면 앱처럼 쓸 수 있어요(요원증 화면에 방법).'],
+  ['✓', '"처리 중…"이 뜨면 그대로 기다리세요', '포인트가 빠지기 전엔 꼭 확인창이 뜹니다. [확인]을 누르면 화면이 잠깐 덮입니다.<br>여러 요원이 동시에 쓰면 몇 초 걸릴 수 있어요. <b>다시 누를 필요 없고, 두 번 빠지지도 않습니다.</b>'],
+  ['券', '서류·오늘의 패는 밴드 RP에 붙이세요', '이용권 · 계산서 · 오늘의 패 · 사용증은 <b>서류함</b>에 모입니다. [이미지 저장]으로 받아 밴드에 붙이면 됩니다.<br>해월당 <b>오늘의 패</b>에는 인연 문양이 있어요. 밴드에 올려 같은 문양의 인연을 찾아보세요.'],
+  ['⇄', '대신하기·카드 허용은 꺼져 있어요', '다른 요원이 <b>내 카드로 결제</b>하거나 <b>나를 위해 대신 뽑기·던지기·사다리 넣기</b>를 하려면 허용이 필요합니다.<br>원하면 <b>요원증</b> 화면에서 전체·종류별·하나씩 켜 주세요. 대신 해 줄 때 내 쿠폰은 쓰이지 않아요.<br><span class="tiny sub">이 안내는 요원증 화면에서 다시 볼 수 있습니다.</span>']
 ];
+const guideKey = () => 'guide:' + S.agent + ':v' + GUIDE_VER;
 function showGuide() {
   let i = 0;
   const m = modal('<div data-g></div>', 'guide');
   m.dataset.locked = '1';
-  const done = () => { LS.set('guide:' + S.agent, true); m.close(); };
+  const done = () => { LS.set(guideKey(), true); m.close(); };
   const draw = () => {
     const [ic, t, b] = GUIDE[i];
     $('[data-g]', m).innerHTML = `<div class="col" style="gap:14px;align-items:center;text-align:center">
