@@ -16,7 +16,7 @@ screen('reward', { title: '업무 보고' }, async ({ el, params }) => {
   const count = (s) => [...s].length;
   const draw = () => {
     const limited = ['BG', 'GH', 'JJ'].includes(code);
-    const locked = limited && wk[code] >= me.이번주.한도;
+    const locked = limited && me.하루1회제한 !== false && wk[code] >= me.이번주.한도;
     const tiers = tiersOf(code), tb = teamBonus(code), eb = evBonus(code);
     el.innerHTML = `${header('업무 보고', 'DUTY / REPORT')}
       <div class="chips" style="padding:0 16px">${Object.entries(RW).map(([k, n]) => `<button class="chip ${k === code ? 'on' : ''}" data-c="${k}">${n}${['BG', 'GH', 'JJ'].includes(k) ? ` ${wk[k]}/${me.이번주.한도}` : ''}</button>`).join('')}</div>

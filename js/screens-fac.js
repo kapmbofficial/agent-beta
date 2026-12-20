@@ -124,7 +124,7 @@ screen('cafe', { title: '카페 [일상]', enter: '카페 [일상] 문을 여는
 /* S21 모던 BAR 백일몽 */
 screen('bar', { title: '모던 BAR 백일몽', enter: '백일몽 문을 여는 중…', color: '#1B1420', fg: '#EDE3D0' }, async ({ el }) => {
   const me = await refreshMe();
-  if (me.오늘.백일몽) {
+  if (me.오늘.백일몽 && me.하루1회제한) {
     let doc = null;
     try { doc = (await get('doc', { 발급번호: me.오늘.백일몽, 요원번호: S.agent })).doc; } catch (e) {}
     el.innerHTML = `${header('모던 BAR 백일몽', 'WELFARE / BAR')}<section class="dark" style="background:#1B1420;color:#EDE3D0;align-items:center;text-align:center;border:1px solid #3A2A36;padding:28px 20px">
@@ -194,7 +194,7 @@ screen('cafeteria', { title: '구내식당', enter: '구내식당 문을 여는 
     <div class="row" style="gap:8px">${Array.from({ length: me.스탬프필요 }, (_, i) => `<span style="width:40px;height:40px;border-radius:50%;border:2px ${i < me.스탬프 ? 'solid #C8453A' : 'dashed #C9C4B8'};display:flex;align-items:center;justify-content:center;font-family:var(--serif);font-weight:900;color:#C8453A">${i < me.스탬프 ? '食' : ''}</span>`).join('')}</div>
     ${me.스탬프 >= me.스탬프필요 ? '<button class="btn full" data-redeem>간식 뽑기권 받기</button>' : '<span class="tiny sub">특식을 먹을 때마다 1개 · 5개를 모으면 특별 간식 뽑기권 1장 (소지품에서 뽑기)</span>'}</div>`;
   let ticket = null;
-  if (me.오늘.식권) { try { ticket = (await get('doc', { 발급번호: me.오늘.식권, 요원번호: S.agent })).doc; } catch (e) {} }
+  if (me.오늘.식권 && me.하루1회제한) { try { ticket = (await get('doc', { 발급번호: me.오늘.식권, 요원번호: S.agent })).doc; } catch (e) {} }
   if (!me.구내식당열림) {
     el.innerHTML = `${header('구내식당', 'WELFARE / CAFETERIA')}<section class="dark" style="background:#2F5D57;color:#F4EFE4;align-items:center;text-align:center;padding:30px 20px">
       <svg width="64" height="64" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.3"><path d="${ICO.구내식당}"/></svg><p class="lead" style="font-size:20px">오늘은 무료로 먹는 날</p><span class="small" style="color:#C9DBD5">특식 날(${esc(me.특식요일 || '토요일')})에 식권 받으러 오세요. [특이한] 특식이 나와요!</span></section>${stamps}`;

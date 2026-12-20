@@ -443,12 +443,12 @@ async function openExt() {
 
 /* ───────── 처음 쓰는 요원 안내 (4장) ───────── */
 /* 안내서: 기능이 바뀌면 GUIDE와 GUIDE_VER를 같이 고친다 (버전이 오르면 모두에게 한 번 다시 뜸) */
-const GUIDE_VER = 2;
+const GUIDE_VER = 3;
 const GUIDE = [
-  ['管', '관리국 인트라넷에 오신 것을 환영합니다', '복지 포인트로 시설을 이용하고, 게임을 하고, 보고서 보상을 받는 곳입니다.<br>아래 <b>홈 · 서류함 · 요원증</b> 메뉴로 다닙니다. <b>크롬·사파리</b>로 열고 홈 화면에 추가해 두면 앱처럼 쓸 수 있어요(요원증 화면에 방법).'],
-  ['✓', '"처리 중…"이 뜨면 그대로 기다리세요', '포인트가 빠지기 전엔 꼭 확인창이 뜹니다. [확인]을 누르면 화면이 잠깐 덮입니다.<br>여러 요원이 동시에 쓰면 몇 초 걸릴 수 있어요. <b>다시 누를 필요 없고, 두 번 빠지지도 않습니다.</b>'],
-  ['券', '서류·오늘의 패는 밴드 RP에 붙이세요', '이용권 · 계산서 · 오늘의 패 · 사용증은 <b>서류함</b>에 모입니다. [이미지 저장]으로 받아 밴드에 붙이면 됩니다.<br>해월당 <b>오늘의 패</b>에는 인연 문양이 있어요. 밴드에 올려 같은 문양의 인연을 찾아보세요.'],
-  ['⇄', '대신하기·카드 허용은 꺼져 있어요', '다른 요원이 <b>내 카드로 결제</b>하거나 <b>나를 위해 대신 뽑기·던지기·사다리 넣기</b>를 하려면 허용이 필요합니다.<br>원하면 <b>요원증</b> 화면에서 전체·종류별·하나씩 켜 주세요. 대신 해 줄 때 내 쿠폰은 쓰이지 않아요.<br><span class="tiny sub">이 안내는 요원증 화면에서 다시 볼 수 있습니다.</span>']
+  ['管', '관리국 인트라넷에 오신 것을 환영합니다', ['복지 포인트로 시설을 이용하고, 보고서 보상을 받는 곳입니다.', '<b>크롬·사파리</b>로 열고 홈 화면에 추가해 두면 앱처럼 쓸 수 있습니다.', '<span class="small sub">(요원증 화면에 자세한 방법 기재)</span>']],
+  ['✓', '"처리 중…"이 뜨면 그대로 기다리세요', ['포인트가 빠지기 전엔 꼭 확인창이 뜹니다.', '[확인]을 누르면 화면이 잠깐 덮입니다.', '여러 요원이 동시에 쓰면 몇 초 걸릴 수 있습니다.', '<b>다시 누를 필요 없고, 두 번 빠지지도 않습니다.</b>']],
+  ['券', '서류·오늘의 패는 밴드 RP에 붙이세요', ['이용권 · 계산서 · 오늘의 패 · 사용증은 <b>서류함</b>에 모입니다.', '[이미지 저장]으로 받아 밴드에 붙이면 됩니다.', '해월당 <b>오늘의 패</b>에는 인연 문양이 있습니다.', '밴드에 올려 같은 문양의 인연을 찾아보세요.']],
+  ['⇄', '대신하기·카드 허용은 꺼져 있습니다', ['다른 요원이 <b>내 카드로 결제</b>하거나', '<b>나를 위해 대신 뽑기·던지기·사다리 넣기</b>를 하려면 허용이 필요합니다.', '원하면 <b>요원증</b> 화면에서 전체·종류별·하나씩 켜 주세요.', '대신 해 줄 때 내 쿠폰은 쓰이지 않습니다.', '<span class="tiny sub">이 안내는 요원증 화면에서 다시 볼 수 있습니다.</span>']]
 ];
 const guideKey = () => 'guide:' + S.agent + ':v' + GUIDE_VER;
 function showGuide() {
@@ -461,7 +461,7 @@ function showGuide() {
     $('[data-g]', m).innerHTML = `<div class="col" style="gap:14px;align-items:center;text-align:center">
       <div class="seal" style="width:56px;height:56px;font-size:26px">${ic}</div>
       <span class="mono tiny sub">관리국 신입 안내 ${i + 1} / ${GUIDE.length}</span>
-      <h3 style="margin:0">${t}</h3><div style="font-size:14px;line-height:1.75">${b}</div>
+      <h3 style="margin:0">${t}</h3><div class="col" style="gap:8px;font-size:14px;line-height:1.6;word-break:keep-all">${b.map((x) => `<span>${x}</span>`).join('')}</div>
       <div class="row" style="gap:6px">${GUIDE.map((_, k) => `<span style="width:7px;height:7px;border-radius:50%;background:${k === i ? 'var(--navy)' : 'var(--line)'}"></span>`).join('')}</div></div>
       <div class="acts">${i ? '<button class="btn ghost" data-prev>이전</button>' : '<button class="btn ghost" data-skip>건너뛰기</button>'}<button class="btn" data-next>${i === GUIDE.length - 1 ? '시작하기' : '다음'}</button></div>`;
     const pv = $('[data-prev]', m); if (pv) pv.onclick = () => { i--; draw(); };

@@ -14,6 +14,14 @@ async function availableExclude(key) {
   const done = (key === 'SD' ? t.사다리함 : t.게임함) || [];
   return S.boot.멤버.map((m) => String(m.번호)).filter((no) => no === String(S.agent) || done.map(String).includes(no) || !allow.includes(no));
 }
+/** 오늘 내가 받은 해월당·귀전 서류 (그날 결과를 화면에 계속 보여 주려고) */
+async function todayDoc(code) {
+  try {
+    const day = (S.me && S.me.오늘 && S.me.오늘.날짜) || '';
+    const r = await get('docs', { 요원번호: S.agent, 종류: '확인증' }, { fresh: true });
+    return (r.서류 || []).find((d) => d.코드 === code && String(d.대상 && d.대상.번호) === String(S.agent) && String(d.일시).slice(0, 10) === day && !d.취소됨) || null;
+  } catch (e) { return null; }
+}
 async function recentOf(code, n = 5) {
   try { const r = await get('ledger', { 요원번호: S.agent, 기간: '전체' }); return r.줄.filter((x) => x.코드 === code).slice(0, n); } catch (e) { return []; }
 }
@@ -50,22 +58,26 @@ screen('haewoldang', { title: '해월당', enter: '해월당 문을 여는 중�
     let r;
     try { [r] = await Promise.all([post('haewol.draw', { 받는요원: recv.번호, 뽑는요원: S.agent }, { quiet: true }), sleep(reduced() ? 0 : 1300)]); }
     catch (e) { stage.innerHTML = before; fail(e); return; }
-    const c = r.카드;
+    showCard(r.카드, r.doc, self, recv.이름);
+    refreshMe();
+  };
+  // 뽑은 카드 화면 (오늘 이미 뽑았으면 들어올 때도 이 화면)
+  const showCard = (c, doc, self, recvName) => {
     const desc = c.해설 || ((cards.카드 || []).find((x) => x.이름 === c.카드) || {}).해설 || '';
     stage.innerHTML = `<div class="col" style="align-items:center;gap:10px;padding:8px 4px"><div class="hwcard reveal"><img src="${img(c.이미지)}" alt="${esc(c.카드)}"></div>
       <b class="serif fade" style="font-size:24px;animation-delay:.5s">${esc(c.카드)}</b><span class="mono fade" style="font-size:20px;color:${c.포인트 < 0 ? '#F0A49A' : '#E9CD86'};animation-delay:.6s">${sgn(c.포인트)}P</span>
       ${desc ? `<p class="fade" style="margin:2px 0 0;max-width:420px;font-size:14px;line-height:1.75;color:#DCD5C3;white-space:pre-line;animation-delay:.8s">${esc(desc)}</p>` : ''}
       ${c.인연 ? `<div class="fade row" style="gap:10px;align-items:center;border:1px solid rgba(201,165,91,.5);border-radius:10px;padding:8px 12px;animation-delay:.9s"><span class="bondmark" style="width:36px;height:36px;font-size:17px">${esc(BOND_MARK[c.인연] || c.인연.slice(0, 1))}</span><span class="small" style="color:#E9CD86;text-align:left">오늘의 인연 <b>${esc(c.인연)} 문양</b><br><span style="color:#B9B4C8">같은 문양을 받은 사람을 밴드에서 찾아보세요</span></span></div>` : ''}
-      <span class="small fade" style="color:#B9B4C8;animation-delay:1s">${self ? '' : esc(recv.이름) + ' 요원 · '}이용료 ${P(c.이용료)} · 순변동 ${sgn(c.포인트 - c.이용료)}P</span>
+      <span class="small fade" style="color:#B9B4C8;animation-delay:1s">${self ? '' : esc(recvName) + ' 요원 · '}이용료 ${P(c.이용료)} · 순변동 ${sgn(c.포인트 - c.이용료)}P</span>
       <span class="tiny fade" style="color:#8E89A0;animation-delay:1.1s">카드를 누르면 크게 볼 수 있어요</span>
-      <div class="row fade" style="gap:8px;animation-delay:1.2s"><button class="btn gold sm" data-fortune>오늘의 패 저장</button><button class="btn ghost sm" style="color:#EDE7D6;border-color:#5A5C78" data-back>확인</button></div></div>`;
-    $('[data-back]', stage).onclick = () => route();
-    $('[data-fortune]', stage).onclick = () => openDoc(r.doc, { note: '밴드 해월당 글에 올려 같은 문양의 인연을 찾아보세요' });
+      <div class="row fade" style="gap:8px;animation-delay:1.2s"><button class="btn gold sm" data-fortune>오늘의 패 저장</button>${self ? '' : '<button class="btn ghost sm" style="color:#EDE7D6;border-color:#5A5C78" data-back>확인</button>'}</div></div>`;
+    if ($('[data-back]', stage)) $('[data-back]', stage).onclick = () => route();
+    $('[data-fortune]', stage).onclick = () => openDoc(doc, { note: '밴드 해월당 글에 올려 같은 문양의 인연을 찾아보세요' });
     // 카드를 누르면 크게 (카드 그림 안의 설명을 읽기 쉽게)
     $('.hwcard', stage).style.cursor = 'zoom-in';
     $('.hwcard', stage).onclick = () => { const m = modal(`<img src="${img(c.이미지)}" alt="${esc(c.카드)}" style="max-width:min(92vw,460px);max-height:80vh;border-radius:12px;box-shadow:0 10px 30px rgba(0,0,0,.5)"><button class="btn ghost full" style="color:#fff;border-color:#6B7780;max-width:360px" data-x>닫기</button>`, 'docwin'); $('[data-x]', m).onclick = () => m.close(); };
-    refreshMe();
   };
+  if (me.오늘.게임 === 'HW') { const d = await todayDoc('HW'); if (d && d.내용) showCard(d.내용, d, true, ''); }
   $('[data-mine]', el).onclick = () => run(me.요원);
   $('[data-other]', el).onclick = async () => { const a = await pickAgent({ title: '누구에게 카드를 뽑아 줄까요?', exclude: await availableExclude('HW'), note: '대신 뽑기를 허용했고, 오늘 아직 해월당·귀전을 안 한 요원만 보여요' }); if (a) run(a); };
 });
@@ -197,6 +209,18 @@ screen('gwijeon', { title: '귀전 던지기', noQuiet: true, enter: '귀전함 
     try { const r = await post('gwijeon.stop', { 판ID: game.판ID, 요원번호: S.agent }); game = r.판; game.끝 = true; lastDoc = r.doc || null; draw(endMsg(s, failedState) + ` · ${P(payout(s, failedState, feeFor()))} 받음`); refreshMe(); } catch (e) { fail(e); }
   };
   if (game) { recv = member(game.받는요원.번호) || recv; }
+  else if (S.me.오늘.게임 === 'GJ') {
+    // 오늘 이미 던졌으면 그날 결과를 계속 보여 줌
+    const d = await todayDoc('GJ');
+    if (d && d.내용) {
+      const rs = (d.내용.라운드 || []).filter((r) => !r.쿠폰으로무효);
+      last = { seq: [].concat(...rs.map((r) => r.순서.slice(0, r.결과.length))), res: [].concat(...rs.map((r) => r.결과)) };
+      lastDoc = d;
+      game = { 끝: true, 성공: d.내용.성공, 상태: '끝', 받는요원: { 번호: S.agent }, 던지는요원: { 번호: S.agent } };
+      draw('오늘의 결과 · ' + endMsg(d.내용.성공, d.내용.실패));
+      return;
+    }
+  }
   draw(game ? '진행 중인 판이 있습니다 · 그 자리부터 이어서' : '');
 });
 
