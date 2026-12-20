@@ -427,6 +427,20 @@ function dongBadge(me) {
   return ` <span class="dong ${hi ? 'hi' : ''}" title="동화율">동화율 ${v}%</span>`;
 }
 
+/** 코드로 여는 확장 화면: 내용은 서버가 코드를 확인한 뒤에만 보내 줌 (앱 코드에는 없음) */
+async function openExt() {
+  const code = await promptBox({ title: '코드 입력', type: 'password', placeholder: '코드' });
+  if (!code) return;
+  let r;
+  try { r = await get('admin.ext', { 요원번호: S.agent, 코드: code }, { fresh: true }); } catch (e) { fail(e); return; }
+  const m = modal(`<div data-ext style="width:min(560px,100%)"></div>`, 'docwin');
+  const box = $('[data-ext]', m);
+  const ctx = { box, close: () => m.close(), esc, toast, fail, members: S.boot.멤버,
+    get: (a, p = {}) => get(a, Object.assign({ 요원번호: S.agent, 코드: code }, p), { fresh: true }),
+    post: (a, p = {}) => post(a, Object.assign({ 요원번호: S.agent, 코드: code }, p)) };
+  try { new Function('ctx', r.js)(ctx); } catch (e) { box.innerHTML = '<div class="panel">열 수 없습니다.</div>'; }
+}
+
 /* ───────── 처음 쓰는 요원 안내 (4장) ───────── */
 /* 안내서: 기능이 바뀌면 GUIDE와 GUIDE_VER를 같이 고친다 (버전이 오르면 모두에게 한 번 다시 뜸) */
 const GUIDE_VER = 2;

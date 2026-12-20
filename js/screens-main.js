@@ -104,6 +104,16 @@ screen('id', { title: '요원증' }, async ({ el }) => {
   $('[data-out]', el).onclick = async () => { if (await confirmBox({ title: '요원을 바꿀까요?', body: '이 기기에 기억한 요원증을 지우고 다시 고릅니다.', ok: '바꾸기' })) { LS.del('agent'); LS.del('adminMode'); S.agent = null; S.me = null; S.adminMode = false; go('login'); } };
   const ad = $('[data-admin]', el);
   if (ad) ad.onclick = async () => {
+    if (me.확장) {
+      const pick = await new Promise((res) => {
+        const m = modal(`<h3>운영자로 접속합니다</h3><div class="acts" style="flex-direction:column;gap:8px"><button class="btn full" data-go>접속</button><button class="btn ghost full" data-cd>코드 입력하기</button><button class="btn ghost full" data-no>취소</button></div>`);
+        $('[data-go]', m).onclick = () => { m.close(); res('go'); };
+        $('[data-cd]', m).onclick = () => { m.close(); res('code'); };
+        $('[data-no]', m).onclick = () => { m.close(); res(null); };
+      });
+      if (!pick) return;
+      if (pick === 'code') { openExt(); return; }
+    }
     let code = S.adminCode;
     if (!code) { code = await promptBox({ title: '운영 코드', body: '처음 한 번만 입력하면 이 기기가 기억합니다.', placeholder: '운영 코드' }); if (!code) return; }
     try { await call('admin.verify', { 요원번호: S.agent, 운영코드: code }, true); S.adminCode = code; LS.set('adminCode', code); S.adminMode = true; LS.set('adminMode', true); go('admin'); }
