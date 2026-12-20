@@ -89,7 +89,10 @@ function putCache(k, v) {
 }
 function net(a, p, k) {
   if (INFLIGHT[k]) return INFLIGHT[k];
-  const pr = call(a, p, false).then((v) => { if (!NOSWR(a)) putCache(k, v); SWR.fresh.add(k); return v; })
+  const pr = call(a, p, false).catch(async (e) => {
+    if (e.code !== 'BUSY' && e.code !== 'NET') throw e;
+    await sleep(500 + Math.random() * 1500); return call(a, p, false);
+  }).then((v) => { if (!NOSWR(a)) putCache(k, v); SWR.fresh.add(k); return v; })
     .finally(() => { delete INFLIGHT[k]; });
   INFLIGHT[k] = pr;
   return pr;
@@ -115,24 +118,42 @@ function swrChanged(k, v, seq) {
   if ($('.modal')) { SWR.pending = true; return; }
   clearTimeout(rerT); rerT = setTimeout(() => { if (seq === routeSeq && !SWR.touched && !$('.modal')) route({ quiet: true }); }, 120);
 }
-/** 첫 화면 뒤 한가할 때 자주 쓰는 목록을 미리 받아 둠 */
+/** 첫 화면 뒤 자주 쓰는 목록을 요청 1번(bundle)으로 미리 받아 둠.
+ *  모두가 같은 순간에 보내지 않도록 1~8초 사이 아무 때나 보냄(개시 첫날 몰림 방지). */
 async function prefetch() {
-  const list = [['cards', {}], ['effects', {}], ['catalog', { 상점: '카페', 요원번호: S.agent }], ['catalog', { 상점: '바', 요원번호: S.agent }],
-    ['catalog', { 상점: '공작소', 요원번호: S.agent }], ['catalog', { 상점: '입양소', 요원번호: S.agent }], ['shop.info', { 요원번호: S.agent }],
-    ['items', { 요원번호: S.agent }], ['ladder.list', { 요원번호: S.agent }]];
-  for (const [a, p] of list) {
-    const k = ckey(a, p), c = MEM[k];
-    if (SWR.fresh.has(k) || (c && Date.now() - c.t < 5 * 60e3)) continue;
-    try { await net(a, p, k); } catch (e) { return; }
-  }
+  const no = S.agent;
+  const kb = ckey('bundle', { 요원번호: no }), c = MEM[kb];
+  if (c && Date.now() - c.t < 5 * 60e3) return;
+  await sleep(1000 + Math.random() * 7000);
+  if (no !== S.agent) return;
+  let b;
+  try { b = await call('bundle', { 요원번호: no }, false); } catch (e) { return; }
+  putCache(kb, { ok: true });
+  const put = (a, p, v) => { if (v) { const k = ckey(a, p); if (!SWR.fresh.has(k)) putCache(k, v); } };
+  put('cards', {}, b.cards); put('effects', {}, b.effects);
+  Object.entries(b.catalog || {}).forEach(([shop, v]) => put('catalog', { 상점: shop, 요원번호: no }, v));
+  put('shop.info', { 요원번호: no }, b.shopInfo); put('items', { 요원번호: no }, b.items); put('ladder.list', { 요원번호: no }, b.ladderList);
 }
 /** 포인트가 움직이는 요청: 요청ID 자동, 버튼 잠금, 붐빔 안내 */
 async function post(action, params = {}, opt = {}) {
   const body = Object.assign({ 요청ID: opt.reqId || uid() }, params);
   if (S.adminMode && action.startsWith('admin.')) { body.요원번호 = S.agent; body.운영코드 = S.adminCode; }
   const ov = busy(opt.quiet);
-  try { const r = await call(action, body, true); S.cache = {}; SWR.lastPost = Date.now(); SWR.fresh.clear(); return r; }
-  finally { ov.remove(); }
+  const say = (t) => { if (opt.quiet) return; const sp = $('span', ov); if (sp) sp.textContent = t; };
+  const t1 = setTimeout(() => say('다른 요원 처리를 기다리는 중… 그대로 두세요'), 3500);
+  const t2 = setTimeout(() => say('창구가 붐빕니다. 순서대로 처리 중이에요'), 11000);
+  try {
+    let r;
+    try { r = await call(action, body, true); }
+    catch (e) {
+      // 붐빔·끊김이면 같은 요청ID로 한 번 더(서버가 중복을 막으므로 두 번 처리되지 않음)
+      if (e.code !== 'BUSY' && e.code !== 'NET') throw e;
+      say('다시 줄 서는 중…');
+      await sleep(800 + Math.random() * 2200);
+      r = await call(action, body, true);
+    }
+    S.cache = {}; SWR.lastPost = Date.now(); SWR.fresh.clear(); return r;
+  } finally { clearTimeout(t1); clearTimeout(t2); ov.remove(); }
 }
 function adminParams(p = {}) { return Object.assign({ 요원번호: S.agent, 운영코드: S.adminCode }, p); }
 async function cached(key, fn) { if (S.cache[key]) return S.cache[key]; const v = await fn(); S.cache[key] = v; return v; }
@@ -296,7 +317,7 @@ const MENU = [
 ];
 const ADMIN_MENU = [
   { title: '운영', items: [['운영 홈', 'admin', '운영'], ['멤버·직급·사진', 'admin/members', '멤버'], ['운영진 지급', 'admin/grant', '지급'], ['이벤트·가격 설정', 'admin/settings', '설정']] },
-  { title: '조회', items: [['발급 번호 조회', 'admin/lookup', '조회'], ['사다리 판 관리', 'admin/ladder', '사다리'], ['포인트 현황', 'admin/board', '현황']] }
+  { title: '조회', items: [['발급 번호 조회', 'admin/lookup', '조회'], ['사다리 판 관리', 'admin/ladder', '사다리'], ['포인트 현황', 'admin/board', '현황'], ['동시 접속 시험', 'admin/loadtest', '사다리']] }
 ];
 
 /* ───────── 라우터 ───────── */
@@ -351,7 +372,8 @@ async function route(opt) {
     await sleep(Math.max(0, 350 - (Date.now() - shownAt)));
     ov.style.opacity = '0'; el.classList.add('scr'); setTimeout(() => ov.remove(), 300);
   } else el.classList.add('scr');
-  if (S.agent && !SWR.prefetched) { SWR.prefetched = true; setTimeout(() => prefetch(), 1200); }
+  if (S.agent && !SWR.prefetched) { SWR.prefetched = true; prefetch(); }
+  if (S.agent && name === 'home' && !S.adminMode && !LS.get('guide1', false)) setTimeout(() => { if (currentName() === 'home' && !$('.modal')) showGuide(); }, 400);
 }
 function header(title, code, right = '') {
   return `<header class="hd"><button class="back" aria-label="뒤로" onclick="history.length>1?history.back():go('home')">${ICON.back}</button>
@@ -377,6 +399,33 @@ function drawChrome(name) {
       <span class="mono" style="font-size:13px">${S.me ? P(S.me.잔액) : ''}</span></div></div>
     <div class="side-g">${S.adminMode ? `<a class="top" href="#id">요원으로 돌아가기</a>` : `<a class="top ${navOn('home')}" href="#home">홈</a><a class="top ${navOn('docs')}" href="#docs">서류함${unread ? ' •' : ''}</a>`}</div>
     ${groups.map((g) => `<div class="side-g"><span class="t">${esc(g.title)}</span>${g.items.map(([n, h]) => `<a href="#${h}" class="${name === h || (h.includes('/') && name === h.split('/')[0] && 0) ? 'on' : ''}">${esc(n)}</a>`).join('')}</div>`).join('')}`;
+}
+
+/* ───────── 처음 쓰는 요원 안내 (4장) ───────── */
+const GUIDE = [
+  ['管', '관리국 인트라넷에 오신 것을 환영합니다', '복지 포인트로 시설을 이용하고, 게임을 하고, 보고서 보상을 받는 곳입니다.<br>아래 <b>홈 · 서류함 · 요원증</b> 메뉴와 홈의 아이콘으로 다닙니다. PC에서는 왼쪽 메뉴를 씁니다.'],
+  ['✓', '포인트가 빠지기 전엔 꼭 확인창이 뜹니다', '[확인]을 누르면 <b>"처리 중…"</b> 화면이 잠깐 덮습니다. 여러 요원이 동시에 쓰면 몇 초 걸릴 수 있어요.<br><b>그대로 기다리면 됩니다.</b> 다시 누를 필요 없고, 두 번 빠지지도 않습니다.'],
+  ['券', '서류는 밴드 RP에 붙이세요', '이용권 · 계산서 · 확인증은 <b>서류함</b>에 보관됩니다. [이미지 저장]으로 받아 밴드 게시글에 붙이면 됩니다.<br>잘못 샀다면 <b>10분 안에 [취소]</b>할 수 있어요.'],
+  ['☖', '홈 화면에 추가해 두면 앱처럼 열립니다', '밴드 앱 안 브라우저보다 <b>크롬 · 사파리</b>에서 여는 게 좋아요. 요원증 화면의 [홈 화면에 추가하는 방법]을 참고하세요.<br>안내는 요원증 화면에서 다시 볼 수 있습니다.']
+];
+function showGuide() {
+  let i = 0;
+  const m = modal('<div data-g></div>', 'guide');
+  m.dataset.locked = '1';
+  const done = () => { LS.set('guide1', true); m.close(); };
+  const draw = () => {
+    const [ic, t, b] = GUIDE[i];
+    $('[data-g]', m).innerHTML = `<div class="col" style="gap:14px;align-items:center;text-align:center">
+      <div class="seal" style="width:56px;height:56px;font-size:26px">${ic}</div>
+      <span class="mono tiny sub">관리국 신입 안내 ${i + 1} / ${GUIDE.length}</span>
+      <h3 style="margin:0">${t}</h3><div style="font-size:14px;line-height:1.75">${b}</div>
+      <div class="row" style="gap:6px">${GUIDE.map((_, k) => `<span style="width:7px;height:7px;border-radius:50%;background:${k === i ? 'var(--navy)' : 'var(--line)'}"></span>`).join('')}</div></div>
+      <div class="acts">${i ? '<button class="btn ghost" data-prev>이전</button>' : '<button class="btn ghost" data-skip>건너뛰기</button>'}<button class="btn" data-next>${i === GUIDE.length - 1 ? '시작하기' : '다음'}</button></div>`;
+    const pv = $('[data-prev]', m); if (pv) pv.onclick = () => { i--; draw(); };
+    const sk = $('[data-skip]', m); if (sk) sk.onclick = done;
+    $('[data-next]', m).onclick = () => { if (i === GUIDE.length - 1) done(); else { i++; draw(); } };
+  };
+  draw();
 }
 
 /* ───────── 내 정보 ───────── */

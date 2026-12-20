@@ -73,7 +73,7 @@ screen('id', { title: '요원증' }, async ({ el }) => {
         <button class="btn light sm" onclick="go('items')">소지품 ${me.소지품수}개</button></div></section>
     <div class="panel col"><div class="between"><div class="col" style="gap:2px"><b>포인트 비공개</b><span class="small sub">켜면 내가 붙이는 서류의 잔액 칸이 "잔액 비공개"로 찍히고, 다른 요원 화면에도 내 잔액이 안 나와요.</span><span class="tiny sub">운영진은 확인할 수 있어요.</span></div>
       <button class="btn sm ${a.비공개 ? '' : 'ghost'}" data-priv>${a.비공개 ? '켜짐' : '꺼짐'}</button></div></div>
-    <div class="panel col"><button class="btn ghost full" data-pwa>홈 화면에 추가하는 방법</button>
+    <div class="panel col"><button class="btn ghost full" data-pwa>홈 화면에 추가하는 방법</button><button class="btn ghost full" onclick="showGuide()">이용 안내 다시 보기</button>
       ${a.운영진 ? `<button class="btn red full" data-admin>운영진 전환</button>` : ''}
       <button class="btn ghost full" data-out>요원 바꾸기</button></div>
     <p class="tiny sub" style="text-align:center;margin:16px">문의: 황혼 임운택 선임 · ${esc(S.boot.버전 || '')}</p>`;

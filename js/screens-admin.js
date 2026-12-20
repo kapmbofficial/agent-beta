@@ -194,3 +194,47 @@ screen('admin/board', { title: '포인트 현황', admin: true }, async ({ el })
     } catch (e) { fail(e); }
   }));
 });
+
+/* 동시 접속 시험: 여러 요원이 한꺼번에 쓰는 상황을 흉내 (시트에는 아무것도 쓰지 않음) */
+screen('admin/loadtest', { title: '동시 접속 시험', admin: true }, async ({ el }) => {
+  el.innerHTML = `${header('동시 접속 시험', 'OPERATIONS / LOAD TEST')}
+    <div class="panel col small" style="line-height:1.7">여러 요원이 <b>같은 순간</b>에 앱을 쓰는 상황을 흉내 냅니다.<br>
+      · 조회: 요원들의 내 기록을 한꺼번에 불러옴(실제 조회와 같은 부담)<br>
+      · 처리: 결제·뽑기처럼 <b>한 줄로 서는 처리</b>를 흉내(시트에는 아무것도 쓰지 않음, 한 건 0.4초로 계산)<br>
+      <span class="sub">한 기기에서 보내므로 실제(각자 다른 휴대폰)보다 조금 느리게 나올 수 있어요.</span></div>
+    <div class="panel col"><div class="between"><span>조회 동시 요청</span><input class="inp" data-r type="number" value="20" min="0" max="40" style="width:90px"></div>
+      <div class="between"><span>처리 동시 요청</span><input class="inp" data-w type="number" value="8" min="0" max="20" style="width:90px"></div>
+      <button class="btn full" data-go>시험 시작</button></div>
+    <div data-out></div>`;
+  $('[data-go]', el).onclick = async () => {
+    const nr = Math.min(40, Number($('[data-r]', el).value) || 0), nw = Math.min(20, Number($('[data-w]', el).value) || 0);
+    const out = $('[data-out]', el); const btn = $('[data-go]', el); btn.disabled = true;
+    out.innerHTML = '<div class="panel">보내는 중… (최대 30초)</div>';
+    const ms = S.boot.멤버;
+    const one = async (kind, i) => {
+      const t = performance.now();
+      try {
+        const r = kind === 'r'
+          ? await call('ledger', { 요원번호: ms[i % ms.length].번호, 기간: '이번주' }, false)
+          : await call('admin.loadtest', adminParams({}), true);
+        return { kind, ok: true, ms: performance.now() - t, wait: r.줄기다림ms || 0 };
+      } catch (e) { return { kind, ok: false, ms: performance.now() - t, err: e.message }; }
+    };
+    const t0 = performance.now();
+    const res = await Promise.all([...Array(nr)].map((_, i) => one('r', i)).concat([...Array(nw)].map((_, i) => one('w', i))));
+    const total = performance.now() - t0;
+    const sec = (x) => (x / 1000).toFixed(1) + '초';
+    const sum = (k, label) => {
+      const xs = res.filter((x) => x.kind === k); if (!xs.length) return '';
+      const ok = xs.filter((x) => x.ok), t = ok.map((x) => x.ms).sort((a, b) => a - b);
+      const avg = t.length ? t.reduce((a, b) => a + b, 0) / t.length : 0;
+      return `<div class="panel col"><b>${label} ${xs.length}건</b>
+        <div class="between small"><span>성공</span><b>${ok.length} / ${xs.length}</b></div>
+        ${t.length ? `<div class="between small"><span>가장 빠름 · 평균 · 가장 느림</span><b class="mono">${sec(t[0])} · ${sec(avg)} · ${sec(t[t.length - 1])}</b></div>` : ''}
+        ${k === 'w' && ok.length ? `<div class="between small"><span>줄 서서 기다린 시간(가장 김)</span><b class="mono">${sec(Math.max(...ok.map((x) => x.wait)))}</b></div>` : ''}
+        ${xs.filter((x) => !x.ok).slice(0, 3).map((x) => `<div class="tiny" style="color:var(--red)">${esc(x.err)}</div>`).join('')}</div>`;
+    };
+    out.innerHTML = sum('r', '조회') + sum('w', '처리') + `<div class="panel small sub">전체 ${sec(total)} · ${new Date().toLocaleTimeString('ko-KR')}</div>`;
+    btn.disabled = false;
+  };
+});
