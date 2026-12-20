@@ -231,8 +231,8 @@ function pickAgent({ title = '요원 선택', exclude = [], note = '' } = {}) {
   });
 }
 /** 결제 카드 선택 부품: 반환 {html, get()} — 다른 요원 카드는 잔액을 보여 주지 않음 */
-function cardPicker(container, onChange, key) {
-  let owner = null;
+function cardPicker(container, onChange, key, initial) {
+  let owner = initial || null;
   const draw = () => {
     container.innerHTML = `<div class="col" style="gap:6px"><span class="small sub">결제 카드</span>
       <div class="seg" style="align-self:flex-start"><button class="${owner ? '' : 'on'}" data-mine>내 카드</button><button class="${owner ? 'on' : ''}" data-other>다른 요원 카드</button></div>

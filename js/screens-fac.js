@@ -213,12 +213,14 @@ screen('cafeteria', { title: '구내식당', enter: '구내식당 문을 여는 
     const cp = cardPicker($('[data-card]', el), null, 'SK');
     bb.onclick = async () => {
       if (!(await confirmBox({ title: fx.무료기간 ? '무료 식권을 받습니다' : `${P(fx.식권가격)}를 사용합니다`, body: `결제 카드: <b>${esc(cp.label())}</b><br><span class="small sub">식권은 취소할 수 없어요.</span>`, ok: '식권 사기' }))) return;
-      let r;
-      try { r = await post('cafeteria.buy', { 주문요원: S.agent, 카드주인: cp.get() }, { quiet: true }); } catch (e) { fail(e); return; }
-      const area = $('[data-area]', el);
+      // 누르자마자 김 모락모락 (서버 응답을 기다리는 동안에도 화면이 움직임)
+      const area = $('[data-area]', el); const before = area.innerHTML; bb.disabled = true;
       area.innerHTML = `<div class="col" style="align-items:center;gap:8px;padding:30px 0"><svg class="steam" width="80" height="40" viewBox="0 0 80 40" fill="none" stroke="#6B8F88" stroke-width="2" stroke-linecap="round"><path d="M25 35c-6-8 6-12 0-22"/><path d="M40 35c-6-8 6-12 0-22"/><path d="M55 35c-6-8 6-12 0-22"/></svg>
         <svg width="110" height="50" viewBox="0 0 110 50"><path d="M5 10h100a50 40 0 0 1-100 0z" fill="#F4EFE4" stroke="#2F5D57" stroke-width="3"/></svg><span class="small sub">김이 모락모락…</span></div>`;
-      await sleep(reduced() ? 0 : 1500);
+      area.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      let r;
+      try { [r] = await Promise.all([post('cafeteria.buy', { 주문요원: S.agent, 카드주인: cp.get() }, { quiet: true }), sleep(reduced() ? 0 : 1200)]); }
+      catch (e) { area.innerHTML = before; bb.disabled = false; fail(e); return; }
       refreshMe(); openDoc(r.doc, { note: `식후 효과: ${r.효과.map((e) => e.이름).join(' + ')}${r.받은소지품.length ? ' · 소지품에 들어갔어요' : ''}`, onClose: () => route() });
     };
   }
@@ -231,21 +233,19 @@ screen('dowon', { title: '도원경', enter: '도원경 길을 여는 중…', c
   const price = Number(set.도원경가격 || 500);
   const need = Number(set.도원경_최소글자 || 500);
   const freeEv = (me.이벤트 || []).find((e) => e.무료.includes('DW'));
-  const coupons = (me.쿠폰 || []).filter((c) => c.대상 === 'FACILITY_FREE');
   el.innerHTML = `${header('도원경', 'WELFARE / DOWONGYEONG')}${evBand('DW')}
     <section class="dark" style="background:#5A3446;color:#F6E8EE"><p class="lead">복사꽃 흩날리는 곳. 머물다 보면 동화율이 맑아집니다.</p>
       <span class="small" style="color:#E6C9D6;line-height:1.6">공백 포함 <b>${fmt(need)}자 이상</b> 로그를 붙여 넣고 ${P(price)}를 내면 동화율이 0%로 초기화됩니다. 로그는 밴드 도원경 게시글에.</span></section>
     <div class="panel col"><b>도원경 로그</b><textarea class="inp" data-log style="min-height:180px" placeholder="밴드에 올린 로그를 그대로 붙여 넣어 주세요"></textarea>
       <div class="between small"><span data-cnt class="mono">0자</span><span data-need class="sub">${fmt(need)}자 더 필요</span></div>
       <span class="tiny sub">글은 서버에 보내지 않고 글자 수만 셉니다 (공백·줄바꿈 포함).</span></div>
-    <div class="panel col"><div class="between"><span class="small sub">초기화 비용</span><b class="mono">${freeEv ? `<s>${P(price)}</s> 0P` : P(price)}</b></div><span class="tiny sub">본인 카드로만 결제할 수 있어요.</span>${freeEv ? '' : couponSelect(coupons)}<button class="btn full" data-pay style="background:#5A3446" disabled>초기화 신청</button></div>`;
+    <div class="panel col"><div class="between"><span class="small sub">초기화 비용</span><b class="mono">${freeEv ? `<s>${P(price)}</s> 0P` : P(price)}</b></div><span class="tiny sub">본인 카드로만 결제할 수 있어요.</span><button class="btn full" data-pay style="background:#5A3446" disabled>초기화 신청</button></div>`;
   const ta = $('[data-log]', el), pay = $('[data-pay]', el);
   const upd = () => { const n = [...ta.value].length; $('[data-cnt]', el).textContent = fmt(n) + '자'; const left = need - n; $('[data-need]', el).innerHTML = left > 0 ? `${fmt(left)}자 더 필요` : '<b style="color:#2F6B45">신청할 수 있어요</b>'; pay.disabled = left > 0; };
   ta.addEventListener('input', upd);
   pay.onclick = async () => {
     const n = [...ta.value].length;
-    const useC = !!($('[data-coupon]', el) || {}).value;
-    if (!(await confirmBox({ title: freeEv || useC ? '무료로 신청합니다' : `${P(price)}를 사용합니다`, body: `로그 ${fmt(n)}자 · 내 카드로 결제${useC ? ' · 쿠폰 사용' : ''}`, ok: '신청' }))) return;
-    try { const r = await post('dowon.pay', { 주문요원: S.agent, 글자수: n, 쿠폰ID: ($('[data-coupon]', el) || {}).value || undefined }); ta.value = ''; upd(); refreshMe(); openDoc(r.doc); } catch (e) { fail(e); }
+    if (!(await confirmBox({ title: freeEv ? '무료로 신청합니다' : `${P(price)}를 사용합니다`, body: `로그 ${fmt(n)}자 · 내 카드로 결제`, ok: '신청' }))) return;
+    try { const r = await post('dowon.pay', { 주문요원: S.agent, 글자수: n }); ta.value = ''; upd(); refreshMe(); openDoc(r.doc); } catch (e) { fail(e); }
   };
 });

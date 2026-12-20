@@ -79,7 +79,7 @@ screen('id', { title: '요원증' }, async ({ el }) => {
       <button class="btn ghost full" data-out>요원 바꾸기</button></div>
     <p class="tiny sub" style="text-align:center;margin:16px">문의: 황혼 임운택 선임 · ${esc(S.boot.버전 || '')}</p>`;
   // 대신하기·카드 허용 (기본 꺼짐) — 전체 / 유형별 / 하나씩
-  const ALLOW_GROUPS = [['내 카드 결제', '다른 요원이 내 카드로 결제', [['CF', '카페 일상'], ['BM', '백일몽'], ['SK', '구내식당']]],
+  const ALLOW_GROUPS = [['내 카드 결제', '다른 요원이 내 카드로 결제', [['CF', '카페 일상'], ['BM', '백일몽'], ['SK', '구내식당'], ['GM', '상점 (공작소·입양소·이매)']]],
     ['대신 해 주기', '다른 요원이 나를 위해 대신 하고, 비용은 내 지갑에서', [['HW', '해월당 대신 뽑기'], ['GJ', '귀전 대신 던지기'], ['SD', '사다리에 나를 넣기']]]];
   let allow = new Set(me.허용 || []);
   const ALL = ALLOW_GROUPS.flatMap((g) => g[2].map((x) => x[0]));

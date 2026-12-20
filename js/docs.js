@@ -49,7 +49,6 @@ function officialDoc(doc) {
         <div class="col" style="gap:4px"><span class="tiny sub">뽑은 카드</span><b class="serif" style="font-size:22px">${esc(c.카드)}</b><span class="mono" style="font-size:18px">${sgn(c.포인트)}P</span>${c.해설 ? `<span class="small" style="line-height:1.5;color:#3F4448">${esc(String(c.해설).slice(0, 60))}…</span>` : ''}</div></div>`;
       T.lines = [['카드 포인트', sgn(c.포인트) + 'P'], ['이용료' + (c.무료사유 ? ` (${esc(c.무료사유)})` : ''), c.이용료 ? '−' + P(c.이용료) : '0P']];
       T.totals = totalRows('순변동');
-      T.body = '달빛이 비춘 패를 확인함. 이 확인증을 밴드 해월당 게시글에 붙여 점괘를 이어가시오.';
       break;
     case 'GJ':
       T.dept = '복지과 · 귀전함'; T.sub = '귀전 던지기 · 鬼錢通寶';
@@ -61,7 +60,7 @@ function officialDoc(doc) {
       }).join('')}${r.쿠폰으로무효 ? '<span class="tiny sub">(진짜 찐막으로 무효)</span>' : ''}</div>`).join('')}</div>`;
       T.lines = [['결과', c.실패 ? (c.성공 ? `성공 ${c.성공}회 뒤 실패` : '첫 판 실패') : `${c.성공}회 연속 성공`], ['참가비' + (c.무료사유 ? ` (${esc(c.무료사유)})` : ''), c.참가비 ? '−' + P(c.참가비) : '0P'], ['받은 금액', '+' + P(c.지급)]];
       T.totals = totalRows('순변동');
-      T.body = c.자동 ? '자정까지 마치지 않아 그 자리에서 자동으로 받음 처리함.' : '엽전이 떨어진 대로 기록함.';
+      if (c.자동) T.lines.push(['처리', '자정 자동 정산']);
       break;
     case 'SD':
       T.dept = '복지과 · 사다리'; T.sub = `사다리 타기 · ${c.판번호}번 판`;
@@ -71,14 +70,13 @@ function officialDoc(doc) {
           <div class="tiny sub">같은 판: ${esc((c.참가자 || []).join(', '))}</div>`;
         T.lines = [['고른 신수', `${esc(beastOf(null, c.칸))} → ${c.도착}번째 칸`], ['상금', '+' + P(c.금액)], ['낸 참가비', c.참가비 ? '−' + P(c.참가비) : '0P (무료)']];
         T.totals = [['이번 판 순변동', `<span class="${c.순변동 < 0 ? 'minus' : 'plus'}">${sgn(c.순변동)}P</span>`, true]].concat(bal ? [['잔여 포인트', bal]] : []);
-      } else { T.lines = [['칸', c.칸 + '칸'], ['참가비' + (c.무료사유 ? ` (${esc(c.무료사유)})` : ''), c.참가비 ? '−' + P(c.참가비) : '0P']]; T.totals = totalRows('참가비'); T.body = '5명이 모이면 자동으로 시작됨. 자정까지 모이지 않으면 참가비를 돌려줌.'; }
+      } else { T.lines = [['칸', c.칸 + '칸'], ['참가비' + (c.무료사유 ? ` (${esc(c.무료사유)})` : ''), c.참가비 ? '−' + P(c.참가비) : '0P']]; T.totals = totalRows('참가비'); }
       break;
     case 'DW':
       T.dept = '복지과 · 도원경'; T.sub = '도원경 · 동화율 초기화'; T.accent = '#8A4A6A';
       T.rows = [['발급 일시', esc(doc.일시표시)], ['요원', who(doc.행위 || doc.대상)], ['결제 카드', cardOf(c)]].concat(c.글자수 ? [['제출 로그', fmt(c.글자수) + '자 (공백 포함)']] : []);
       T.lines = [['동화율 초기화' + (c.무료사유 ? ` (${esc(c.무료사유)})` : ''), P(c.합계)]];
       T.totals = [['결제', `−${P(c.합계)}`, true]].concat(bal && !c.카드결제 ? [['잔여 포인트', bal]] : []);
-      T.body = '위 요원의 동화율을 0%로 초기화함. 제출한 로그는 밴드 도원경 게시글에 남길 것.';
       T.signer = '괴현상관리국 도원경 관리관';
       break;
     case 'LG': case 'LD': case 'BG': case 'GH': case 'JJ':
@@ -88,11 +86,11 @@ function officialDoc(doc) {
       if (c.이벤트보너스) T.lines.push([`${esc(c.이벤트 || '이벤트')} 보너스`, '+' + P(c.이벤트보너스)]);
       if (c.한도) T.lines.push(['이번 주 제출', `${c.이번주} / ${c.한도}`]);
       T.totals = totalRows('지급');
-      T.body = '제출한 글은 보관하지 않고 글자 수만 확인하였음.'; T.signer = '괴현상관리국 총무과장';
+      T.signer = '괴현상관리국 총무과장';
       break;
     case 'GM': case 'IY': case 'IM': {
       T.dept = '조달과'; T.sub = code === 'GM' ? '귀물공작소 · 물품 조달' : code === 'IY' ? '반려 괴이 입양소' : '이매특별의뢰 · 특수 제작';
-      T.rows = [['발급 일시', esc(doc.일시표시)], ['의뢰 요원', who(doc.대상)], ['수령 요원', '본인']];
+      T.rows = [['발급 일시', esc(doc.일시표시)], ['의뢰 요원', who(doc.행위 || doc.대상)]].concat(c.카드결제 ? [['결제 카드', cardOf(c)]] : []);
       if (code === 'IM') {
         T.lines = [[`${esc(c.물건)} (${c.회차}회차)`, P(c.가격)]];
         if (c.급행) T.lines.push(['빠른 완성 추가금', '+' + P(c.급행가격)]);
@@ -102,8 +100,7 @@ function officialDoc(doc) {
         T.lines = Object.values(grp).map((x) => [`${esc(x.이름)} × ${x.n}`, P(x.가격 * x.n)]);
         if (c.할인) T.lines.push([`할인 (${esc(c.쿠폰 || '쿠폰')})`, '−' + P(c.할인)]);
       }
-      T.totals = [['차감', `<span class="minus">−${P(Math.abs(net))}</span>`, true]].concat(bal ? [['잔여 포인트', bal]] : []).concat([['소지품 등록', code === 'IM' ? '제작 중 (최대 2주)' : '완료']]);
-      T.body = code === 'IM' ? '위 물품의 특수 제작을 의뢰하며, 대금은 복지 포인트에서 차감되었음을 확인함. 완성되면 소지품에 보유로 바뀜.' : '위 물품의 조달을 의뢰하며, 대금은 복지 포인트에서 차감되었음을 확인함. 물품은 ' + (code === 'GM' ? '귀물공작소' : '입양소') + ' 창구에서 수령할 것.';
+      T.totals = [['차감', `<span class="minus">−${P(Math.abs(net))}</span>`, true]].concat(bal && !c.카드결제 ? [['잔여 포인트', bal]] : []).concat([['소지품 등록', code === 'IM' ? '제작 중 (최대 2주)' : '완료']]);
       T.signer = '괴현상관리국 조달과장';
       break; }
     case 'YD': {
@@ -113,7 +110,7 @@ function officialDoc(doc) {
       T.lines = [['양도 금액', P(c.금액)]];
       if (c.한마디) T.extra = `<div class="serif" style="font-size:15px;text-align:center">“${esc(c.한마디)}”</div>`;
       T.totals = totalRows(net < 0 ? '보냄' : '받음');
-      T.body = '위 금액이 보낸 요원에게서 받은 요원에게 옮겨졌음을 확인함.'; T.signer = '괴현상관리국 총무과장';
+      T.signer = '괴현상관리국 총무과장';
       break; }
     case 'WK': case 'ST': case 'OP': case 'CO':
       T.dept = '운영진'; T.sub = { WK: '주간 포인트', ST: '시작 포인트', OP: '운영진 지급', CO: '이월 잔액' }[code];
@@ -130,7 +127,7 @@ function officialDoc(doc) {
     case 'IU':
       T.dept = '총무과'; T.sub = '아이템 사용'; T.lines = [['사용한 물건', esc(c.품목)]].concat(c.개수 > 1 ? [['개수', c.개수 + '개']] : []).concat([['종류', esc(c.종류)]]);
       if (c.설명) T.extra = `<div class="small" style="color:#3F4448">${esc(c.설명)}</div>`;
-      T.totals = [['포인트 변동', '0P', true]]; T.body = '위 물건을 사용하였음. 이 확인서를 밴드에 붙여 운영진 확인을 받을 것.'; T.signer = '괴현상관리국 총무과장';
+      T.totals = [['포인트 변동', '0P', true]]; T.signer = '괴현상관리국 총무과장';
       break;
     case 'SN':
       T.dept = '복지과 · 구내식당'; T.sub = c.교환 ? '특별 스탬프 교환' : '특별 간식';
@@ -146,17 +143,16 @@ function officialDoc(doc) {
       break;
   }
   return `<article class="doc-off" style="border-top-color:${T.accent}">${cancelStamp(doc)}
-    <div class="between" style="align-items:flex-start"><div class="col" style="gap:2px"><span class="mono" style="font-size:10px;letter-spacing:.12em;color:#5F6368">K.A.P.M.B. / ${esc(T.dept)}</span>
-      <h1 class="ttl">${esc(doc.코드 === 'GM' || doc.코드 === 'IY' || doc.코드 === 'IM' ? '구매 의뢰서' : (CODES_TITLE[doc.코드] || doc.제목))}</h1><span style="font-size:12px;color:#5F6368">${T.sub}</span></div>
-      <span class="no mono">제 ${esc(doc.발급번호)} 호</span></div>
+    <div class="col" style="gap:3px"><span class="mono" style="font-size:10px;letter-spacing:.1em;color:#5F6368;white-space:nowrap">K.A.P.M.B. / ${esc(T.dept)}</span>
+      <h1 class="ttl">${esc(doc.코드 === 'GM' || doc.코드 === 'IY' || doc.코드 === 'IM' ? '구매 의뢰서' : (CODES_TITLE[doc.코드] || doc.제목))}</h1>
+      <div class="between" style="gap:8px;align-items:center"><span style="font-size:12px;color:#5F6368;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0">${T.sub}</span><span class="no mono">제 ${esc(doc.발급번호)} 호</span></div></div>
     <dl>${T.rows.map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join('')}</dl>
     ${T.extra}
     ${T.lines.length ? `<div class="col" style="gap:8px"><div class="between" style="font-size:11px;color:#5F6368"><span>항목</span><span>금액</span></div>${T.lines.map(([a, b]) => `<div class="ln"><span>${a}</span><span class="v">${b}</span></div>`).join('')}</div>` : ''}
     ${T.totals.length ? `<div class="tot">${T.totals.map(([a, b, strong]) => `<div class="between" style="${strong ? 'font-weight:700' : ''}"><span style="${strong ? '' : 'color:#5F6368'}">${a}</span><span class="mono">${b}</span></div>`).join('')}</div>` : ''}
     ${T.body ? `<p class="body">${T.body}</p>` : ''}
     <div class="sign"><span class="mono" style="font-size:11px;color:#5F6368">${kdate(doc.일시)}</span>
-      <div class="signrow"><b>${esc(T.signer)}</b>${sealSvg()}</div>
-      <span class="chk">진위 확인: 앱 › 서류함 · ${esc(doc.발급번호)}</span></div></article>`;
+      <div class="signrow"><b>${esc(T.signer)}</b>${sealSvg()}</div></div></article>`;
 }
 const CODES_TITLE = { HW: '해월당 확인증', GJ: '귀전 던지기 확인증', SD: '사다리 확인증', DW: '동화율 초기화 확인증', LG: '글 보상 확인증', LD: '글 보상 확인증', BG: '글 보상 확인증', GH: '글 보상 확인증', JJ: '글 보상 확인증', YD: '양도 확인서', WK: '지급 확인서', ST: '지급 확인서', OP: '지급 확인서', CO: '이월 확인서', GF: '선물 확인서', IU: '아이템 사용 확인서', SN: '간식 확인증', CX: '취소 확인서' };
 const CODES_KO = { HW: '해월당', GJ: '귀전 던지기', SD: '사다리 타기', CF: '카페 일상', BM: '모던 BAR 백일몽', SK: '구내식당', DW: '도원경', LG: '로그(글)', LD: '로그(그림)', BG: '보고서', GH: '시민 구호', JJ: '현장 잔재', GM: '귀물공작소', IY: '반려 괴이 입양소', IM: '이매특별의뢰', YD: '멤버 간 양도', WK: '주간 포인트', ST: '시작 포인트', OP: '운영진 지급', GF: '운영진 선물', IU: '아이템 사용', SN: '특별 간식', CO: '이월', CX: '취소' };
@@ -190,7 +186,7 @@ function cafeReceipt(doc) {
     <div style="height:34px;margin:2px 6px 0;background:repeating-linear-gradient(90deg,#23201C 0 2px,transparent 2px 4px,#23201C 4px 5px,transparent 5px 8px,#23201C 8px 11px,transparent 11px 12px,#23201C 12px 13px,transparent 13px 16px)"></div>
     <span style="text-align:center;font-size:10px;letter-spacing:.3em;color:#6E675C;margin-top:-6px">${esc(doc.발급번호.replace(/-/g, ' '))}</span>
     <footer style="display:flex;flex-direction:column;align-items:center;gap:4px;padding-top:4px"><span style="font-size:9px;letter-spacing:.5em;color:#B8B0A2">·········</span>
-      <span class="serif" style="font-size:14px">홀린 듯, 또 오시게.</span><span class="ks" style="font-size:9.5px;color:#8A8276">진위 확인: 앱 › 서류함</span></footer>
+      <span class="serif" style="font-size:14px">홀린 듯, 또 오시게.</span></footer>
   </article><div class="rc-edge"></div></div>`;
 }
 
@@ -211,7 +207,7 @@ function barTab(doc) {
       <svg width="118" height="40" viewBox="0 0 118 40"><defs><linearGradient id="foil${++_sealN}" x1="0" x2="1"><stop offset="0" stop-color="#8C6A2C"/><stop offset=".5" stop-color="#F1D58C"/><stop offset="1" stop-color="#9A7631"/></linearGradient></defs>
       <rect x="1.5" y="1.5" width="115" height="37" fill="none" stroke="url(#foil${_sealN})" stroke-width="1.6"/><rect x="5" y="5" width="108" height="30" fill="none" stroke="url(#foil${_sealN})" stroke-width=".6"/>
       <text x="59" y="27" text-anchor="middle" font-family="Noto Serif KR, serif" font-weight="700" font-size="17" letter-spacing="7" fill="url(#foil${_sealN})">白日夢</text></svg></div>
-    <footer style="text-align:center;font-family:var(--serif);font-size:13px;border-top:1px solid #3A2A36;padding-top:10px">깨고 싶지 않은 꿈이었다면, 또 오세요.<br><span style="font-family:var(--sans);font-size:9.5px;color:#8E8090">진위 확인: 앱 › 서류함</span></footer>
+    <footer style="text-align:center;font-family:var(--serif);font-size:13px;border-top:1px solid #3A2A36;padding-top:10px">깨고 싶지 않은 꿈이었다면, 또 오세요.</footer>
   </div></article>`;
 }
 
@@ -239,13 +235,13 @@ function mealTicket(doc) {
 
 /* 사다리 결과판 (5명 결과 한 장) */
 function ladderBoardImage(b) {
-  return `<article class="board-img"><div class="between"><div class="col" style="gap:2px"><span class="mono" style="font-size:10px;letter-spacing:.12em;color:#6B5A44">K.A.P.M.B. / 복지과 · 사다리</span>
+  return `<article class="board-img"><div class="between"><div class="col" style="gap:2px"><span class="mono" style="font-size:10px;letter-spacing:.12em;color:#6B5A44;white-space:nowrap">K.A.P.M.B. / 복지과 · 사다리</span>
     <h1 class="serif" style="margin:0;font-size:22px">사다리 ${b.판번호}번 판 결과</h1><span class="small" style="color:#6B5A44">${esc(b.끝난일시 || '')}</span></div>${sealSvg('#8A3A1E', 56)}</div>
     ${ladderSvg(b, true)}
     <div class="col" style="gap:6px">${(b.결과 || []).filter((x) => x.요원).sort((a, c) => c.금액 - a.금액).map((x) => {
       const m = member(x.요원); return `<div class="between" style="font-size:14px;border-bottom:1px dashed #CBBE9F;padding-bottom:4px"><span>${esc(beastOf(b, x.칸))} · <b>${esc(m ? m.이름 : '')}</b></span><span class="mono">+${fmt(x.금액)}P</span></div>`;
     }).join('')}</div>
-    <span class="mono tiny" style="text-align:center;color:#6B5A44">밴드 사다리 게시글에 올려 주세요</span></article>`;
+    </article>`;
 }
 /** 사다리 그림 (svg). done이면 가로줄·결과 표시, highlight = 강조할 칸(1~5) */
 function ladderSvg(b, done, highlight) {
@@ -346,6 +342,6 @@ function rpUseTicket(doc) {
     <div class="rp-r"><span class="mono" style="font-size:9.5px;letter-spacing:.2em;color:#7A1F1A">K.A.P.M.B. · RP 효과 사용증</span>
       <div class="col" style="gap:4px">${names.map((n) => `<b class="serif" style="font-size:17px">${esc(n)}</b>`).join('')}</div>
       ${c.설명 ? `<span style="font-size:11.5px;color:#4A4E52;line-height:1.55">${esc(c.설명)}</span>` : ''}
-      <div class="between" style="font-size:11px;color:#5F6368;border-top:1px dashed #C9B9A0;padding-top:6px"><span>${esc(doc.대상 ? doc.대상.이름 : '')} 요원 · ${esc(dotTime(doc))}</span><span class="mono">${esc(doc.발급번호)}</span></div>
-      <span style="font-size:10.5px;color:#7A1F1A">사용 완료 · 스토리 RP에 붙여 주세요</span></div></article>`;
+      <div class="col" style="gap:2px;font-size:11px;color:#5F6368;border-top:1px dashed #C9B9A0;padding-top:6px"><span style="white-space:nowrap">${esc(doc.대상 ? doc.대상.이름 : '')} 요원 · ${esc(dotTime(doc))}</span></div>
+      <div class="between" style="font-size:10.5px"><span style="color:#7A1F1A">사용 완료</span><span class="mono" style="color:#5F6368">${esc(doc.발급번호)}</span></div></div></article>`;
 }
