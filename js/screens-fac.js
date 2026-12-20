@@ -50,7 +50,7 @@ screen('cafe', { title: '카페 [일상]', enter: '카페 [일상] 문을 여는
         <span class="small" style="color:#CFDACF;line-height:1.6">메뉴판에 있는 모든 메뉴를 한 번씩, 한꺼번에 주문합니다.</span>
         <div class="col" style="gap:6px;font-size:13px;border-top:1px solid #3C5446;padding-top:10px">${v.rows.map((r) => `<span class="between"><span>${esc(r.g)}</span><span class="mono">${r.n}종 · ${P(r.sum)}</span></span>`).join('')}</div>
         <button class="viptoggle ${vipAll ? 'on' : ''}" data-vipall><span class="box"></span>디저트 맛까지 전부 (쿠키·소금빵 맛별로)</button>
-        <div class="between" style="align-items:baseline"><span class="small" style="color:#CFDACF">${v.key}종 · 따로 사면 <s>${P(v.gross)}</s></span><span class="mono" style="font-size:24px;color:#E9CD86">${P(v.price)}</span></div>
+        <div class="between" style="align-items:baseline"><span class="small" style="color:#CFDACF">${v.key}종</span><span class="mono" style="font-size:24px;color:#E9CD86">${P(v.price)}</span></div>
         <button class="btn full" style="min-height:52px;background:#C9A55B;color:#1D2126;font-size:15px" data-vip="${v.key}">VIP 주문하기</button></div>`;
     } else if (tab === '메뉴 외') {
       body = `<div class="panel col" style="margin:0"><span class="small sub">메뉴판에 없는 것도 주문할 수 있어요. 1개 ${P(cat.메뉴외가격)}</span><div class="row"><input class="inp" data-outname placeholder="예: 데운 우유, 커스터드 푸딩" maxlength="30"><button class="btn" data-outadd>담기</button></div></div>`;
