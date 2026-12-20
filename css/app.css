@@ -273,3 +273,25 @@ body.loading-slow #main{opacity:.6;transition:opacity .2s}
 .viptoggle .box{width:16px;height:16px;border-radius:4px;border:1.5px solid #C9A55B}
 .viptoggle.on .box{background:#C9A55B}
 .usechk{width:24px;height:24px;flex-shrink:0;accent-color:var(--navy)}
+/* 오늘의 패 */
+.fortune{width:340px;background:radial-gradient(circle at 50% 0%,#2B2F55 0,#191C33 60%);color:#EDE7D6;border:1.5px solid #C9A55B;border-radius:14px;padding:18px;display:flex;flex-direction:column;gap:12px;position:relative;overflow:hidden}
+.fortune-card{display:flex;justify-content:center}.fortune-card .crop{width:200px;height:258px;overflow:hidden;border-radius:10px 10px 4px 4px;box-shadow:0 8px 22px rgba(0,0,0,.45)}.fortune-card img{width:200px;display:block}
+.fortune .bond{display:flex;gap:12px;align-items:center;background:rgba(201,165,91,.08);border:1px solid rgba(201,165,91,.45);border-radius:10px;padding:10px 12px}
+.bondmark{width:46px;height:46px;border-radius:50%;border:2px solid #C9A55B;display:flex;align-items:center;justify-content:center;font-family:var(--serif);font-weight:900;font-size:22px;color:#E9CD86;flex-shrink:0}
+/* 귀전 결과 */
+.gjcard{width:340px;background:#2A1C1A;color:#F0E6D2;border:1.5px solid #6B4A2A;border-radius:14px;padding:18px;display:flex;flex-direction:column;gap:12px;position:relative;overflow:hidden}
+.gjcard.gold{border-color:#E9CD86;box-shadow:0 0 0 3px rgba(233,205,134,.18) inset;background:radial-gradient(circle at 50% 20%,#4A3420 0,#2A1C1A 70%)}
+.gjtier{font-size:44px;font-weight:900;letter-spacing:.2em;line-height:1}.gjtier.top{font-size:54px;text-shadow:0 0 18px rgba(246,215,122,.55)}
+.gjslot{min-width:34px;padding:4px 8px;border-radius:8px;border:1.5px solid #6B4A2A;text-align:center;font-weight:700;font-size:13px}
+.gjslot.ok{border-color:#9FD3A8;color:#9FD3A8}.gjslot.ng{border-color:#F0A49A;color:#F0A49A}
+/* RP 사용증 */
+.rpticket{width:340px;display:flex;background:#FBF6EA;border:1.5px dashed #B8875A;border-radius:12px;position:relative;overflow:hidden;color:#2A2218}
+.rpticket .rp-l{width:58px;display:flex;align-items:center;justify-content:center;background:#F1E4C8;border-right:1.5px dashed #B8875A}
+.rpticket .rp-r{flex:1;padding:14px;display:flex;flex-direction:column;gap:8px}
+.dong{display:inline-block;margin-left:6px;font-size:11px;font-weight:700;padding:1px 7px;border-radius:9px;background:rgba(255,255,255,.14);color:#DCE3E8;vertical-align:middle;font-family:var(--sans)}.dong.hi{background:#A8322A;color:#fff}
+/* 켜기/끄기 스위치 */
+.sw{width:46px;height:28px;border-radius:14px;border:0;background:#C9C4B8;position:relative;cursor:pointer;flex-shrink:0;padding:0;transition:background .15s}
+.sw span{position:absolute;left:3px;top:3px;width:22px;height:22px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.25);transition:left .15s}
+.sw.on{background:#2F6B45}.sw.on span{left:21px}
+.allowg{border-top:1px solid var(--line);padding-top:10px;display:flex;flex-direction:column;gap:8px}
+.allowi{padding-left:10px}
