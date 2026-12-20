@@ -295,3 +295,9 @@ body.loading-slow #main{opacity:.6;transition:opacity .2s}
 .sw.on{background:#2F6B45}.sw.on span{left:21px}
 .allowg{border-top:1px solid var(--line);padding-top:10px;display:flex;flex-direction:column;gap:8px}
 .allowi{padding-left:10px}
+.sw{flex:none;position:relative;width:76px;height:34px;border-radius:17px;border:1px solid var(--line);background:#D9D6CE;cursor:pointer;padding:0;transition:background .15s}
+.sw span{position:absolute;top:3px;left:3px;width:26px;height:26px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.25);transition:left .15s}
+.sw em{position:absolute;top:0;bottom:0;right:10px;display:flex;align-items:center;font-style:normal;font-size:12px;font-weight:700;color:#6B6860;letter-spacing:.05em}
+.sw.on{background:var(--navy);border-color:var(--navy)}
+.sw.on span{left:47px}
+.sw.on em{right:auto;left:11px;color:var(--cream)}

@@ -107,38 +107,111 @@ screen('admin/grant', { title: '운영진 지급', admin: true }, async ({ el })
   await draw();
 });
 
-/* S93 이벤트 기간·가격 설정 */
-const EDITABLE = ['취소가능분', '큰주문기준', '하루1회제한', '사다리_하루1회', '구내식당_매일열림', '해월당_참가비', '귀전_참가비', '귀전_첫성공', '귀전_추가성공', '귀전_최대회수', '사다리_참가비', '사다리_상금5칸', '식권가격', '도원경가격', '바_구분별가격', '카페_VIP33', '카페_VIP50', '카페_메뉴외가격', '글보상_로그글기준', '글보상_로그그림', '글보상_보고서기준', '글보상_팀보너스', '주제출한도', '입양_첫알', '입양_두번째알', '이매_1회', '이매_2회', '이매_급행', '스탬프_필요수', '스탬프_적립방식', '구내식당_특식요일', '인연_문양수', '동화율_효과', '미접속_알림일', '도원경_최소글자', '주간_요원', '주간_선임', '주간_팀장', '앱주소'];
+/* S93 이벤트·가격 설정 — 항목을 묶어서 알기 쉬운 이름·입력 방식으로 */
+const SET_GROUPS = [
+  { t: '운영 스위치', d: '누르면 바로 켜지고 꺼집니다. 저장을 눌러야 적용됩니다.', items: [
+    ['하루1회제한', '하루·주 횟수 제한', 'on', '끄면 해월당·귀전 하루 1회, 백일몽·식권 하루 1번, 글 보상 주 n회 제한이 모두 풀립니다. 시험할 때만 끄세요.'],
+    ['사다리_하루1회', '사다리 하루 한 판', 'on', '한 사람이 하루에 한 판만 넣을 수 있습니다.'],
+    ['구내식당_매일열림', '구내식당 매일 열기', 'on', '켜면 특식 요일이 아니어도 식권을 팝니다. 시험용.']] },
+  { t: '주간·시작 포인트', items: [
+    ['주간_요원', '요원 주간 포인트', 'P', '토요일 0시 지급'], ['주간_선임', '선임 주간 포인트', 'P'], ['주간_팀장', '팀장 주간 포인트', 'P'],
+    ['시작_이후', '새 멤버 시작 포인트', 'P', '앱에서 멤버를 추가하면 자동 지급']] },
+  { t: '해월당', items: [
+    ['해월당_참가비', '이용료', 'P', '카드를 받는 요원이 냅니다'], ['인연_문양수', '인연 문양 종류', '개', '적을수록 같은 문양 짝이 잘 생깁니다']] },
+  { t: '귀전 던지기', items: [
+    ['귀전_참가비', '이용료', 'P', '첫 이용·무료 기간은 0P'], ['귀전_첫성공', '첫 성공 상금', 'P'], ['귀전_추가성공', '이어 던져 성공할 때마다', 'P'], ['귀전_최대회수', '최대 성공 횟수', '회']] },
+  { t: '사다리 타기', items: [
+    ['사다리_참가비', '참가비', 'P', '첫 참여 무료'], ['사다리_상금5칸', '칸별 상금', 'list', '', [['신수', 'text'], ['상금', 'P']]]] },
+  { t: '카페', items: [
+    ['카페_메뉴외가격', '메뉴 외 주문 1개', 'P'], ['카페_VIP33', 'VIP 33 (전 메뉴 한 번씩)', 'P'], ['카페_VIP50', 'VIP 50 (디저트 맛까지 전부)', 'P'],
+    ['큰주문기준', '"혈당 스파이크 주의!" 확인창', 'P', '합계가 이 금액 이상이면 띄웁니다']] },
+  { t: '백일몽', items: [['바_구분별가격', '구분별 가격', 'list', '같은 구분은 여러 잔이어도 한 번만 받습니다', [['구분', 'text'], ['가격', 'P']]]] },
+  { t: '구내식당', items: [
+    ['식권가격', '식권 가격', 'P'], ['구내식당_특식요일', '특식 요일', 'days'],
+    ['스탬프_필요수', '간식 뽑기권 1장에 필요한 스탬프', '개'],
+    ['스탬프_적립방식', '스탬프 적립 방식', 'pick', '', [['특식마다', '특식마다 (식권 1장 = 1개)'], ['효과만', '"적립 필요하세요?"를 쓸 때만']]],
+    ['복주머니_최소', '복 주머니 초콜릿 최소', 'P'], ['복주머니_최대', '복 주머니 초콜릿 최대', 'P', '10P 단위로 랜덤']] },
+  { t: '도원경', items: [['도원경가격', '이용료', 'P'], ['도원경_최소글자', '초기화 로그 최소 글자', '자', '공백·줄바꿈 포함']] },
+  { t: '글 보상', items: [
+    ['글보상_로그글기준', '로그(글)', 'list', '글자 수 이상이면 그 포인트', [['글자 이상', '자'], ['보상', 'P']]],
+    ['글보상_로그그림', '로그(그림)', 'list', '', [['종류', 'text'], ['보상', 'P']]],
+    ['글보상_보고서기준', '보고서·시민 구호·현장 잔재', 'list', '글자 수 이상이면 그 포인트', [['글자 이상', '자'], ['보상', 'P']]],
+    ['글보상_팀보너스', '팀 보너스', 'list', '그 게시판에 그 팀이 쓰면 더 줍니다', [['게시판', 'text'], ['팀', 'text'], ['보너스', 'P']]],
+    ['주제출한도', '게시판별 주 제출 횟수', '회', '보고서·시민 구호·현장 잔재 각각']] },
+  { t: '반려 괴이 입양소', items: [
+    ['입양_첫알', '첫 알', 'P'], ['입양_두번째알', '두 번째 알부터', 'P'], ['이매_1회', '이매 1회차', 'P'], ['이매_2회', '이매 2회차', 'P', '세 번째부터는 앱에서 막고 운영진 문의'], ['이매_급행', '이매 급행 추가', 'P']] },
+  { t: '기타', items: [
+    ['취소가능분', '요원 직접 취소 가능 시간', '분'], ['미접속_알림일', '미접속 요원 표시 기준', '일'],
+    ['동화율_효과', '동화율을 바꾸는 소지품', 'list', '', [['소지품', 'text'], ['증감(%)', 'num']]],
+    ['앱주소', '앱 주소', 'text', '사다리 판 링크에 씁니다']] }
+];
+const DAYS = ['월', '화', '수', '목', '금', '토', '일'];
+const parseList = (v, n) => String(v || '').split(',').map((x) => x.trim()).filter(Boolean).map((x) => { const p = x.split(':'); while (p.length < n) p.push(''); return p.slice(0, n - 1).concat([p.slice(n - 1).join(':')]); });
 const FREE_OPTS = ['해월당', '귀전', '사다리', '카페', '백일몽', '구내식당', '도원경', '특식 날'];
 const BONUS_OPTS = ['로그(글)', '로그(그림)', '보고서', '시민 구호', '현장 잔재'];
 const CODE2NAME = { SKDAY: '특식 날', HW: '해월당', GJ: '귀전', SD: '사다리', CF: '카페', BM: '백일몽', SK: '구내식당', DW: '도원경', LG: '로그(글)', LD: '로그(그림)', BG: '보고서', GH: '시민 구호', JJ: '현장 잔재' };
 screen('admin/settings', { title: '설정', admin: true }, async ({ el }) => {
   const r = await A('admin.settings');
   let evs = r.이벤트.map((e) => ({ 이름: e.이름, 시작: e.시작.slice(0, 16), 종료: e.종료.slice(0, 16), 무료대상: e.무료대상.map((c) => CODE2NAME[c] || c), 글보너스: e.글보너스, 보너스대상: e.보너스대상.map((c) => CODE2NAME[c] || c) }));
+  const orig = {}; r.설정.forEach((s) => (orig[s.키] = String(s.값 ?? '')));
+  const cur = { ...orig };
+  const lists = {}; // 키 → [[..],[..]]
+  SET_GROUPS.forEach((g) => g.items.forEach(([k, , type, , cols]) => { if (type === 'list') lists[k] = parseList(cur[k], cols.length); }));
+  const unitOf = (u) => (u === 'num' || u === 'text' ? '' : u);
+  const field = ([k, label, type, help, extra]) => {
+    const h = help ? `<span class="tiny sub" style="line-height:1.5">${esc(help)}</span>` : '';
+    const v = cur[k] ?? '';
+    if (type === 'on') return `<div class="between" style="gap:12px;padding:6px 0"><div class="col" style="gap:2px"><b class="small">${esc(label)}</b>${h}</div>
+      <button class="sw ${v === '켜기' ? 'on' : ''}" data-sw="${esc(k)}" aria-pressed="${v === '켜기'}"><span></span><em>${v === '켜기' ? 'ON' : 'OFF'}</em></button></div>`;
+    if (type === 'days') { const on = v.split(',').map((x) => x.trim()); return `<div class="col" style="gap:6px;padding:4px 0"><b class="small">${esc(label)}</b><div class="chips">${DAYS.map((d) => `<button class="chip sm ${on.includes(d) ? 'on' : ''}" data-day="${esc(k)}" data-v="${d}">${d}</button>`).join('')}</div>${h}</div>`; }
+    if (type === 'pick') return `<div class="col" style="gap:6px;padding:4px 0"><b class="small">${esc(label)}</b><div class="chips">${extra.map(([val, txt]) => `<button class="chip sm ${v === val ? 'on' : ''}" data-pick="${esc(k)}" data-v="${esc(val)}">${esc(txt)}</button>`).join('')}</div>${h}</div>`;
+    if (type === 'list') return `<div class="col" style="gap:6px;padding:4px 0"><b class="small">${esc(label)}</b>${h}
+      ${lists[k].map((row, i) => `<div class="row" style="gap:6px;align-items:center">${row.map((c, j) => { const t = extra[j][1]; const isNum = t !== 'text'; return `<label class="row grow" style="gap:4px;align-items:center;min-width:0"><input class="inp" style="min-width:0" ${isNum ? 'type="number" inputmode="numeric"' : ''} data-li="${esc(k)}" data-i="${i}" data-j="${j}" value="${esc(c)}" placeholder="${esc(extra[j][0])}">${unitOf(t) ? `<span class="tiny sub">${unitOf(t)}</span>` : ''}</label>`; }).join('')}
+        <button class="btn ghost sm" data-ldel="${esc(k)}" data-i="${i}" aria-label="줄 지우기" style="padding:0 10px">✕</button></div>`).join('')}
+      <button class="btn ghost sm" data-ladd="${esc(k)}" style="align-self:flex-start">+ 줄 추가</button></div>`;
+    const isNum = type !== 'text';
+    return `<label class="between" style="gap:12px;padding:4px 0"><div class="col" style="gap:2px;min-width:0"><b class="small">${esc(label)}</b>${h}</div>
+      <span class="row" style="gap:4px;align-items:center;flex:none"><input class="inp" data-set="${esc(k)}" ${isNum ? 'type="number" inputmode="numeric" style="width:96px;text-align:right"' : 'style="width:220px"'} value="${esc(v)}">${unitOf(type) ? `<span class="small sub" style="width:14px">${unitOf(type)}</span>` : ''}</span></label>`;
+  };
+  const serial = () => { Object.keys(lists).forEach((k) => (cur[k] = lists[k].filter((row) => row.some((c) => String(c).trim() !== '')).map((row) => row.map((c) => String(c).trim()).join(':')).join(','))); };
+  const changed = () => { serial(); return Object.keys(cur).filter((k) => String(cur[k]) !== String(orig[k] ?? '')); };
+  const bar = () => { const n = changed().length; const b = $('[data-saveset]', el); if (b) { b.disabled = !n; b.textContent = n ? `바뀐 ${n}개 저장` : '바뀐 값 없음'; } };
   const draw = () => {
     el.innerHTML = `${header('이벤트·가격 설정', 'OPERATIONS / SETTINGS')}
       <div class="panel col"><div class="between"><h2 style="margin:0">이벤트</h2><button class="btn sm" data-addev>이벤트 추가</button></div>
+      ${evs.length ? '' : '<span class="small sub">진행 중이거나 예정된 이벤트가 없습니다.</span>'}
       ${evs.map((e, i) => `<div class="col" style="border:1px solid var(--line);border-radius:10px;padding:10px;gap:6px"><input class="inp" data-e="${i}" data-k="이름" value="${esc(e.이름)}" placeholder="이벤트 이름">
         <div class="row"><input class="inp" type="datetime-local" data-e="${i}" data-k="시작" value="${esc(e.시작.replace(' ', 'T'))}"><input class="inp" type="datetime-local" data-e="${i}" data-k="종료" value="${esc(e.종료.replace(' ', 'T'))}"></div>
-        <span class="small sub">무료 대상</span><div class="chips">${FREE_OPTS.map((f) => `<button class="chip ${e.무료대상.includes(f) ? 'on' : ''}" data-ef="${i}" data-v="${f}">${f}</button>`).join('')}</div>
-        <div class="row"><label class="fld grow">글 보상 보너스 P<input class="inp" type="number" data-e="${i}" data-k="글보너스" value="${e.글보너스 || 0}"></label></div>
-        <div class="chips">${BONUS_OPTS.map((f) => `<button class="chip ${e.보너스대상.includes(f) ? 'on' : ''}" data-eb="${i}" data-v="${f}">${f}</button>`).join('')}</div><span class="tiny sub">보너스 대상을 비우면 글 보상 전체에 붙습니다.</span>
+        <span class="small sub">무료로 여는 곳</span><div class="chips">${FREE_OPTS.map((f) => `<button class="chip ${e.무료대상.includes(f) ? 'on' : ''}" data-ef="${i}" data-v="${f}">${f}</button>`).join('')}</div>
+        <div class="row"><label class="fld grow">글 보상에 더 줄 포인트<input class="inp" type="number" data-e="${i}" data-k="글보너스" value="${e.글보너스 || 0}"></label></div>
+        <div class="chips">${BONUS_OPTS.map((f) => `<button class="chip ${e.보너스대상.includes(f) ? 'on' : ''}" data-eb="${i}" data-v="${f}">${f}</button>`).join('')}</div><span class="tiny sub">하나도 안 고르면 글 보상 전체에 붙습니다.</span>
         <button class="btn ghost sm" data-delev="${i}" style="color:var(--red)">이 이벤트 지우기</button></div>`).join('')}
       <button class="btn full" data-saveev>이벤트 저장</button></div>
-      <div class="panel col"><h2 style="margin:0">가격·규칙</h2><span class="tiny sub">메뉴·품목 가격은 시트 [품목] 탭에서 고칩니다.</span>
-      ${r.설정.filter((s) => EDITABLE.includes(s.키)).map((s) => `<label class="fld">${esc(s.키)}${s.설명 ? ` <span class="tiny mute">${esc(s.설명)}</span>` : ''}<input class="inp" data-set="${esc(s.키)}" value="${esc(s.값)}"></label>`).join('')}
-      <button class="btn full" data-saveset>가격·규칙 저장</button></div>`;
+      <div class="panel small sub" style="line-height:1.6">메뉴·품목별 가격은 시트 [품목] 탭에서 고칩니다. 아래 값은 바꾼 뒤 맨 아래 <b>저장</b>을 눌러야 적용됩니다.</div>
+      ${SET_GROUPS.map((g) => `<div class="panel col" style="gap:4px"><h2 style="margin:0 0 4px">${esc(g.t)}</h2>${g.d ? `<span class="tiny sub" style="margin-bottom:4px">${esc(g.d)}</span>` : ''}${g.items.map(field).join('<hr style="border:0;border-top:1px solid var(--line);margin:4px 0">')}</div>`).join('')}
+      <div style="position:sticky;bottom:calc(var(--nav-h,64px) + 8px);z-index:5"><button class="btn full" data-saveset disabled>바뀐 값 없음</button></div>`;
     const sync = () => $$('[data-e]', el).forEach((inp) => { const e = evs[inp.dataset.e]; let v = inp.value; if (inp.dataset.k === '시작' || inp.dataset.k === '종료') v = v.replace('T', ' '); e[inp.dataset.k] = v; });
-    $('[data-addev]', el).onclick = () => { sync(); const t = clock(); evs.push({ 이름: '', 시작: '', 종료: '', 무료대상: [], 글보너스: 0, 보너스대상: [] }); draw(); };
-    $$('[data-delev]', el).forEach((b) => (b.onclick = () => { sync(); evs.splice(+b.dataset.delev, 1); draw(); }));
-    $$('[data-ef]', el).forEach((b) => (b.onclick = () => { sync(); const a = evs[b.dataset.ef].무료대상; const i = a.indexOf(b.dataset.v); i >= 0 ? a.splice(i, 1) : a.push(b.dataset.v); draw(); }));
-    $$('[data-eb]', el).forEach((b) => (b.onclick = () => { sync(); const a = evs[b.dataset.eb].보너스대상; const i = a.indexOf(b.dataset.v); i >= 0 ? a.splice(i, 1) : a.push(b.dataset.v); draw(); }));
+    const keepScroll = (fn) => { const y = window.scrollY; sync(); fn(); draw(); window.scrollTo(0, y); };
+    $('[data-addev]', el).onclick = () => keepScroll(() => evs.push({ 이름: '', 시작: '', 종료: '', 무료대상: [], 글보너스: 0, 보너스대상: [] }));
+    $$('[data-delev]', el).forEach((b) => (b.onclick = () => keepScroll(() => evs.splice(+b.dataset.delev, 1))));
+    $$('[data-ef]', el).forEach((b) => (b.onclick = () => keepScroll(() => { const a = evs[b.dataset.ef].무료대상; const i = a.indexOf(b.dataset.v); i >= 0 ? a.splice(i, 1) : a.push(b.dataset.v); })));
+    $$('[data-eb]', el).forEach((b) => (b.onclick = () => keepScroll(() => { const a = evs[b.dataset.eb].보너스대상; const i = a.indexOf(b.dataset.v); i >= 0 ? a.splice(i, 1) : a.push(b.dataset.v); })));
     $('[data-saveev]', el).onclick = async () => { sync(); try { await AP('admin.event.save', { 이벤트: evs }); S.boot = await get('boot'); toast('이벤트를 저장했습니다.'); } catch (e) { fail(e); } };
+    $$('[data-sw]', el).forEach((b) => (b.onclick = () => { const k = b.dataset.sw; cur[k] = cur[k] === '켜기' ? '끄기' : '켜기'; const on = cur[k] === '켜기'; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); $('em', b).textContent = on ? 'ON' : 'OFF'; bar(); }));
+    $$('[data-day]', el).forEach((b) => (b.onclick = () => { const k = b.dataset.day; const s = new Set(String(cur[k] || '').split(',').map((x) => x.trim()).filter(Boolean)); s.has(b.dataset.v) ? s.delete(b.dataset.v) : s.add(b.dataset.v); if (!s.size) return toast('하루는 골라야 합니다.'); cur[k] = DAYS.filter((d) => s.has(d)).join(','); b.classList.toggle('on'); bar(); }));
+    $$('[data-pick]', el).forEach((b) => (b.onclick = () => { cur[b.dataset.pick] = b.dataset.v; $$(`[data-pick="${b.dataset.pick}"]`, el).forEach((x) => x.classList.toggle('on', x === b)); bar(); }));
+    $$('[data-set]', el).forEach((i) => (i.oninput = () => { cur[i.dataset.set] = i.value; bar(); }));
+    $$('[data-li]', el).forEach((i) => (i.oninput = () => { lists[i.dataset.li][+i.dataset.i][+i.dataset.j] = i.value; bar(); }));
+    $$('[data-ladd]', el).forEach((b) => (b.onclick = () => keepScroll(() => { const k = b.dataset.ladd; const n = SET_GROUPS.flatMap((g) => g.items).find((x) => x[0] === k)[4].length; lists[k].push(Array(n).fill('')); })));
+    $$('[data-ldel]', el).forEach((b) => (b.onclick = () => keepScroll(() => lists[b.dataset.ldel].splice(+b.dataset.i, 1))));
     $('[data-saveset]', el).onclick = async () => {
-      const vals = {}; $$('[data-set]', el).forEach((i) => { const o = r.설정.find((s) => s.키 === i.dataset.set); if (String(o.값) !== i.value) vals[i.dataset.set] = /^-?\d+$/.test(i.value) ? Number(i.value) : i.value; });
-      if (!Object.keys(vals).length) return toast('바뀐 값이 없습니다.');
-      try { await AP('admin.settings.save', { 값: vals }); S.boot = await get('boot'); toast(`${Object.keys(vals).length}개를 저장했습니다.`); } catch (e) { fail(e); }
+      const ks = changed(); if (!ks.length) return;
+      const vals = {}; ks.forEach((k) => (vals[k] = /^-?\d+$/.test(cur[k]) ? Number(cur[k]) : cur[k]));
+      const lab = (k) => (SET_GROUPS.flatMap((g) => g.items).find((x) => x[0] === k) || [k, k])[1];
+      if (!(await confirmBox({ title: `${ks.length}개를 바꿀까요?`, body: ks.map((k) => `· ${esc(lab(k))}: <s class="sub">${esc(orig[k] ?? '')}</s> → <b>${esc(cur[k])}</b>`).join('<br>'), ok: '저장' }))) return;
+      try { await AP('admin.settings.save', { 값: vals }); ks.forEach((k) => (orig[k] = String(cur[k]))); S.boot = await get('boot'); toast(`${ks.length}개를 저장했습니다. 요원 화면에는 5분 안에 반영됩니다.`); bar(); } catch (e) { fail(e); }
     };
+    bar();
   };
   draw();
 });
@@ -198,46 +271,54 @@ screen('admin/board', { title: '포인트 현황', admin: true }, async ({ el })
   }));
 });
 
-/* 동시 접속 시험: 여러 요원이 한꺼번에 쓰는 상황을 흉내 (시트에는 아무것도 쓰지 않음) */
+/* 동시 접속 시험: 요원 여러 명이 같은 순간에 앱을 쓰면 얼마나 기다리는지 (시트에는 아무것도 쓰지 않음) */
 screen('admin/loadtest', { title: '동시 접속 시험', admin: true }, async ({ el }) => {
-  el.innerHTML = `${header('동시 접속 시험', 'OPERATIONS / LOAD TEST')}
-    <div class="panel col small" style="line-height:1.7">여러 요원이 <b>같은 순간</b>에 앱을 쓰는 상황을 흉내 냅니다.<br>
-      · 조회: 요원들의 내 기록을 한꺼번에 불러옴(실제 조회와 같은 부담)<br>
-      · 처리: 결제·뽑기처럼 <b>한 줄로 서는 처리</b>를 흉내(시트에는 아무것도 쓰지 않음, 한 건 0.4초로 계산)<br>
-      <span class="sub">한 기기에서 보내므로 실제(각자 다른 휴대폰)보다 조금 느리게 나올 수 있어요.</span></div>
-    <div class="panel col"><div class="between"><span>조회 동시 요청</span><input class="inp" data-r type="number" value="20" min="0" max="40" style="width:90px"></div>
-      <div class="between"><span>처리 동시 요청</span><input class="inp" data-w type="number" value="8" min="0" max="20" style="width:90px"></div>
+  let n = 10;
+  const draw = () => {
+    el.innerHTML = `${header('동시 접속 시험', 'OPERATIONS / LOAD TEST')}
+    <div class="panel col small" style="line-height:1.7"><b>요원 여러 명이 같은 순간에 앱을 누르면, 각자 몇 초 기다리는지</b> 미리 봅니다.<br>
+      <span class="sub">포인트·기록은 바뀌지 않습니다. 실제로 화면을 여는 것과 같은 부담만 줍니다.</span></div>
+    <div class="panel col"><b>몇 명이 동시에 쓴다고 칠까요?</b>
+      <div class="chips">${[5, 10, 20, 30].map((x) => `<button class="chip ${n === x ? 'on' : ''}" data-n="${x}">${x}명</button>`).join('')}</div>
+      <span class="small sub">이 중 <b>${Math.round(n * 0.7)}명</b>은 화면을 보고(기록·잔액), <b>${n - Math.round(n * 0.7)}명</b>은 결제·뽑기를 합니다.</span>
       <button class="btn full" data-go>시험 시작</button></div>
     <div data-out></div>`;
-  $('[data-go]', el).onclick = async () => {
-    const nr = Math.min(40, Number($('[data-r]', el).value) || 0), nw = Math.min(20, Number($('[data-w]', el).value) || 0);
+    $$('[data-n]', el).forEach((b) => (b.onclick = () => { n = +b.dataset.n; draw(); }));
+    $('[data-go]', el).onclick = runTest;
+  };
+  const runTest = async () => {
+    const nr = Math.round(n * 0.7), nw = n - nr;
     const out = $('[data-out]', el); const btn = $('[data-go]', el); btn.disabled = true;
-    out.innerHTML = '<div class="panel">보내는 중… (최대 30초)</div>';
+    out.innerHTML = `<div class="panel">${n}명이 동시에 누르는 중… (최대 30초)</div>`;
     const ms = S.boot.멤버;
     const one = async (kind, i) => {
       const t = performance.now();
       try {
-        const r = kind === 'r'
-          ? await call('ledger', { 요원번호: ms[i % ms.length].번호, 기간: '이번주' }, false)
-          : await call('admin.loadtest', adminParams({}), true);
-        return { kind, ok: true, ms: performance.now() - t, wait: r.줄기다림ms || 0 };
+        if (kind === 'r') await call('ledger', { 요원번호: ms[i % ms.length].번호, 기간: '이번주' }, false);
+        else await call('admin.loadtest', adminParams({}), true);
+        return { kind, ok: true, ms: performance.now() - t };
       } catch (e) { return { kind, ok: false, ms: performance.now() - t, err: e.message }; }
     };
-    const t0 = performance.now();
     const res = await Promise.all([...Array(nr)].map((_, i) => one('r', i)).concat([...Array(nw)].map((_, i) => one('w', i))));
-    const total = performance.now() - t0;
     const sec = (x) => (x / 1000).toFixed(1) + '초';
-    const sum = (k, label) => {
+    const verdict = (x) => x <= 3000 ? ['쾌적', '#2E7D4F', '누르면 바로 됩니다'] : x <= 8000 ? ['보통', '#B7791F', '조금 기다리지만 쓸 만합니다'] : ['느림', 'var(--red)', '답답하게 느낄 수 있습니다'];
+    const row = (k, label) => {
       const xs = res.filter((x) => x.kind === k); if (!xs.length) return '';
       const ok = xs.filter((x) => x.ok), t = ok.map((x) => x.ms).sort((a, b) => a - b);
-      const avg = t.length ? t.reduce((a, b) => a + b, 0) / t.length : 0;
-      return `<div class="panel col"><b>${label} ${xs.length}건</b>
-        <div class="between small"><span>성공</span><b>${ok.length} / ${xs.length}</b></div>
-        ${t.length ? `<div class="between small"><span>가장 빠름 · 평균 · 가장 느림</span><b class="mono">${sec(t[0])} · ${sec(avg)} · ${sec(t[t.length - 1])}</b></div>` : ''}
-        ${k === 'w' && ok.length ? `<div class="between small"><span>줄 서서 기다린 시간(가장 김)</span><b class="mono">${sec(Math.max(...ok.map((x) => x.wait)))}</b></div>` : ''}
-        ${xs.filter((x) => !x.ok).slice(0, 3).map((x) => `<div class="tiny" style="color:var(--red)">${esc(x.err)}</div>`).join('')}</div>`;
+      const avg = t.length ? t.reduce((a, b) => a + b, 0) / t.length : 0, max = t.length ? t[t.length - 1] : 0;
+      const [v, c] = verdict(max);
+      return `<div class="panel col" style="gap:6px"><div class="between"><b>${label} ${xs.length}명</b><b style="color:${c}">${v}</b></div>
+        <div class="between small"><span>보통 기다린 시간</span><b class="mono">${sec(avg)}</b></div>
+        <div class="between small"><span>가장 오래 기다린 사람</span><b class="mono">${sec(max)}</b></div>
+        ${ok.length < xs.length ? `<div class="between small"><span>실패</span><b style="color:var(--red)">${xs.length - ok.length}명</b></div>${xs.filter((x) => !x.ok).slice(0, 2).map((x) => `<div class="tiny" style="color:var(--red)">${esc(x.err)}</div>`).join('')}` : ''}</div>`;
     };
-    out.innerHTML = sum('r', '조회') + sum('w', '처리') + `<div class="panel small sub">전체 ${sec(total)} · ${new Date().toLocaleTimeString('ko-KR')}</div>`;
+    const okAll = res.filter((x) => x.ok), maxAll = okAll.length ? Math.max(...okAll.map((x) => x.ms)) : 0;
+    const [v, c, msg] = verdict(maxAll);
+    out.innerHTML = `<div class="panel col" style="gap:4px;border-color:${c}"><span class="small sub">${n}명 동시 · 결과</span><b style="font-size:22px;color:${c}">${v}</b>
+      <span class="small">${okAll.length === res.length ? `${n}명 모두 처리됨` : `${res.length - okAll.length}명 실패`} · 가장 오래 기다린 사람 <b>${sec(maxAll)}</b> · ${msg}</span></div>`
+      + row('r', '화면 보기') + row('w', '결제·뽑기')
+      + `<div class="panel tiny sub" style="line-height:1.6">결제·뽑기는 장부가 꼬이지 않게 한 명씩 차례로 처리해서, 사람이 많을수록 뒷사람이 조금 더 기다립니다. 한 기기에서 한꺼번에 보내는 시험이라 실제(각자 다른 휴대폰)보다 조금 느리게 나올 수 있습니다. · ${new Date().toLocaleTimeString('ko-KR')}</div>`;
     btn.disabled = false;
   };
+  draw();
 });
