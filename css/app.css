@@ -244,3 +244,31 @@ button:disabled{opacity:.5}
 .tk .main{flex:1;min-width:0;padding:14px 16px;display:flex;flex-direction:column;gap:8px;position:relative}
 .tk .kv{display:flex;justify-content:space-between;font-size:11px;color:#5F6368}
 .board-img{width:360px;background:#F4EEDD;color:#2A2218;padding:20px;font-family:var(--sans);display:flex;flex-direction:column;gap:12px;border-top:6px solid #6B4A2A}
+
+/* 화면이 서버를 기다리는 동안 */
+.fgbar{position:fixed;left:0;right:0;top:0;height:3px;z-index:160;pointer-events:none;opacity:0;background:linear-gradient(90deg,transparent,var(--red),transparent);background-size:40% 100%;background-repeat:no-repeat;transition:opacity .15s}
+body.loading .fgbar{opacity:1;animation:fgbar 1s linear infinite}
+@keyframes fgbar{from{background-position:-40% 0}to{background-position:140% 0}}
+.fgpill{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:159;display:none;align-items:center;gap:10px;padding:12px 18px;border-radius:999px;background:rgba(27,38,47,.92);color:#F1ECE0;font-size:13px;font-weight:700;box-shadow:0 8px 24px rgba(0,0,0,.25);pointer-events:none}
+body.loading-slow .fgpill{display:flex}
+body.loading-slow:has(.enter) .fgpill{display:none}
+body.loading #main{pointer-events:none}
+body.loading-slow #main{opacity:.6;transition:opacity .2s}
+.spin.sm{width:16px;height:16px;border-width:2px}
+.fgpill .spin{border-color:rgba(255,255,255,.25);border-top-color:#F1ECE0}
+/* 수량 조절 (카페·백일몽) */
+.qty2{display:flex;align-items:center;gap:8px;flex-shrink:0}
+.qty2 button{width:36px;height:36px;border-radius:50%;font-size:18px;line-height:1;cursor:pointer;display:flex;align-items:center;justify-content:center;padding:0}
+.qty2 .q-minus{border:1px solid #C9C4B8;background:#fff;color:#1D2126}
+.qty2 .q-plus{border:0;background:var(--navy);color:#EEE8D8}
+.qty2 .q-plus.dk{background:#22382C}
+.qty2 .mono{min-width:18px;text-align:center;font-size:14px}
+.menucard{background:#F7F5EF;border:1px solid #D3CFC4;border-radius:12px;overflow:hidden}
+.menurow{display:flex;flex-direction:column;gap:6px;padding:9px 10px 9px 14px;border-top:1px solid #E4E1D8}
+.chip.sm{min-height:30px;padding:0 10px;font-size:12px}
+.vipcard{background:#22382C;color:#EEE8D8;border-radius:12px;border:1.5px solid #C9A55B;padding:20px;display:flex;flex-direction:column;gap:12px}
+.vipbadge{align-self:flex-start;font-family:var(--mono,'IBM Plex Mono',monospace);font-size:11px;letter-spacing:.16em;color:#C9A55B;border:1px solid #C9A55B;border-radius:10px;padding:2px 10px}
+.viptoggle{min-height:44px;border-radius:10px;border:1px solid #5E7A68;background:transparent;color:#EEE8D8;font-size:13px;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:8px}
+.viptoggle.on{background:#3C5446}
+.viptoggle .box{width:16px;height:16px;border-radius:4px;border:1.5px solid #C9A55B}
+.viptoggle.on .box{background:#C9A55B}
