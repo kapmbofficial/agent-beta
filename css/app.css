@@ -272,3 +272,4 @@ body.loading-slow #main{opacity:.6;transition:opacity .2s}
 .viptoggle.on{background:#3C5446}
 .viptoggle .box{width:16px;height:16px;border-radius:4px;border:1.5px solid #C9A55B}
 .viptoggle.on .box{background:#C9A55B}
+.usechk{width:24px;height:24px;flex-shrink:0;accent-color:var(--navy)}
