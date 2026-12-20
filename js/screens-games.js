@@ -22,30 +22,38 @@ screen('haewoldang', { title: '해월당', enter: '해월당 문을 여는 중�
         <div class="col" style="align-items:center;gap:16px" data-stack>
           <div style="position:relative;width:160px;height:190px">${[-10, 10, 0].map((r, i) => `<div style="position:absolute;left:20px;top:0;width:120px;height:180px;border-radius:9px;background:radial-gradient(circle at 50% 38%,#E9D9A4 0 16px,transparent 17px),linear-gradient(160deg,#2B2F55,#14162A);border:2px solid #C9A55B;box-shadow:0 6px 14px rgba(0,0,0,.4);transform:rotate(${r}deg) translateX(${i === 2 ? 0 : r * 2}px)"></div>`).join('')}</div>
           <p class="lead" style="margin:0">달빛 아래 패를 한 장 뽑습니다.</p>
-          <span class="small" style="color:#B9B4C8">카드 100장 · 이용료 ${free ? `<s>${P(cards.이용료)}</s> 0P (${esc(free)})` : P(cards.이용료)} · 카드를 받는 요원이 냅니다</span></div>
+          <span class="small" style="color:#B9B4C8">카드 100장 · 이용료 ${free ? `<s>${P(cards.이용료)}</s> 0P (${esc(free)})` : P(cards.이용료)}</span></div>
       </section></div>
       <div>${gameStatusLine(me)}
       <div class="panel col"><button class="btn full" data-mine ${me.하루1회제한 && me.오늘.게임 ? 'disabled' : ''}>내 카드 뽑기</button>
         <button class="btn ghost full" data-other>다른 요원 대신 뽑아 주기</button>
-        <span class="tiny sub">대신 뽑아 주면 카드 포인트와 이용료는 받는 요원 잔액에 반영돼요. 하루 1회는 받는 요원 기준.</span></div>
+        <span class="tiny sub">대신 뽑기: 이용료·카드 포인트·하루 1회 모두 받는 요원 몫</span></div>
       <div class="panel"><h2>최근 내 기록</h2>${recent.length ? recent.map((x) => `<div class="between small" style="padding:4px 0"><span>${esc(x.한줄)}</span><span class="mono ${x.증감 < 0 ? 'minus' : 'plus'}">${sgn(x.증감)}P</span></div>`).join('') : '<span class="small sub">아직 없습니다.</span>'}</div></div></div>`;
   const stage = $('[data-stage]', el);
   const run = async (recv) => {
     const self = String(recv.번호) === String(S.agent);
     const fee = free && self ? 0 : cards.무료기간 ? 0 : cards.이용료;
-    const ok = await confirmBox({ title: self ? '카드를 뽑을까요?' : `${recv.이름} 요원 대신 뽑습니다`, body: `${fee ? `<b>${esc(recv.이름)}</b> 요원 잔액에서 이용료 <b>${P(fee)}</b>를 씁니다.` : '이용료 없이 뽑습니다.'}<br><span class="small sub">카드 포인트는 ${esc(recv.이름)} 요원에게 들어갑니다.</span>`, ok: '뽑기' });
+    const ok = await confirmBox({ title: self ? '카드를 뽑을까요?' : `${recv.이름} 요원 대신 뽑기`, body: `이용료 <b>${fee ? P(fee) : '0P'}</b>`, ok: '뽑기' });
     if (!ok) return;
-    let r;
-    try { r = await post('haewol.draw', { 받는요원: recv.번호, 뽑는요원: S.agent }, { quiet: true }); } catch (e) { fail(e); return; }
-    const c = r.카드;
+    // 누르자마자 연출 시작 (서버 응답을 기다리는 동안에도 화면이 움직임)
+    const before = stage.innerHTML;
     stage.innerHTML = `<div class="moon"><span class="glow"></span><p class="serif fade" style="position:relative;color:#DCD5C3">달빛이 번지는 중…</p></div>`;
-    await sleep(reduced() ? 0 : 1300);
-    stage.innerHTML = `<div class="col" style="align-items:center;gap:12px;padding:8px 0"><div class="hwcard reveal"><img src="${img(c.이미지)}" alt="${esc(c.카드)}"></div>
-      <b class="serif fade" style="font-size:24px;animation-delay:.5s">${esc(c.카드)}</b><span class="mono fade" style="font-size:20px;color:${c.포인트 < 0 ? '#F0A49A' : '#E9CD86'};animation-delay:.7s">${sgn(c.포인트)}P</span>
-      <span class="small fade" style="color:#B9B4C8;animation-delay:.9s">이용료 ${P(c.이용료)} · 순변동 ${sgn(c.포인트 - c.이용료)}P</span><button class="btn gold sm fade" style="animation-delay:1.1s" data-doc>확인증 보기</button></div>`;
-    $('[data-doc]', stage).onclick = () => openDoc(r.doc);
-    await sleep(reduced() ? 0 : 1500);
-    openDoc(r.doc, { onClose: () => route() });
+    stage.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    let r;
+    try { [r] = await Promise.all([post('haewol.draw', { 받는요원: recv.번호, 뽑는요원: S.agent }, { quiet: true }), sleep(reduced() ? 0 : 1300)]); }
+    catch (e) { stage.innerHTML = before; fail(e); return; }
+    const c = r.카드;
+    const desc = c.해설 || ((cards.카드 || []).find((x) => x.이름 === c.카드) || {}).해설 || '';
+    stage.innerHTML = `<div class="col" style="align-items:center;gap:10px;padding:8px 4px"><div class="hwcard reveal"><img src="${img(c.이미지)}" alt="${esc(c.카드)}"></div>
+      <b class="serif fade" style="font-size:24px;animation-delay:.5s">${esc(c.카드)}</b><span class="mono fade" style="font-size:20px;color:${c.포인트 < 0 ? '#F0A49A' : '#E9CD86'};animation-delay:.6s">${sgn(c.포인트)}P</span>
+      ${desc ? `<p class="fade" style="margin:2px 0 0;max-width:420px;font-size:14px;line-height:1.75;color:#DCD5C3;white-space:pre-line;animation-delay:.8s">${esc(desc)}</p>` : ''}
+      <span class="small fade" style="color:#B9B4C8;animation-delay:1s">${self ? '' : esc(recv.이름) + ' 요원 · '}이용료 ${P(c.이용료)} · 순변동 ${sgn(c.포인트 - c.이용료)}P</span>
+      <span class="tiny fade" style="color:#8E89A0;animation-delay:1.1s">카드를 누르면 크게 볼 수 있어요</span>
+      <button class="btn gold sm fade" style="animation-delay:1.2s" data-back>확인</button></div>`;
+    $('[data-back]', stage).onclick = () => route();
+    // 카드를 누르면 크게 (카드 그림 안의 설명을 읽기 쉽게)
+    $('.hwcard', stage).style.cursor = 'zoom-in';
+    $('.hwcard', stage).onclick = () => { const m = modal(`<img src="${img(c.이미지)}" alt="${esc(c.카드)}" style="max-width:min(92vw,460px);max-height:80vh;border-radius:12px;box-shadow:0 10px 30px rgba(0,0,0,.5)"><button class="btn ghost full" style="color:#fff;border-color:#6B7780;max-width:360px" data-x>닫기</button>`, 'docwin'); $('[data-x]', m).onclick = () => m.close(); };
     refreshMe();
   };
   $('[data-mine]', el).onclick = () => run(me.요원);
@@ -90,7 +98,7 @@ screen('gwijeon', { title: '귀전 던지기', noQuiet: true, enter: '귀전함 
         <button class="btn gold full" data-coupon>쿠폰 쓰고 한 번 더</button><button class="btn ghost full" data-stop>그만하기 (${P(payout(s, true, feeFor()))} 받기)</button></div>` : ''}
       ${!(g && st === '실패대기') && !(g && g.끝) ? `<div class="panel col"><div class="between"><b>순서 적기</b><span class="small sub">남은 칸 ${remain() - seq.length}</span></div>
         <div class="row" style="gap:8px;flex-wrap:wrap" data-seq>${Array.from({ length: remain() }, (_, i) => seq[i] ? `<span class="seqslot ${seq[i] === '앞' ? 'f' : 'b'}">${seq[i]}</span>` : '<span class="seqslot"></span>').join('')}</div>
-        <div class="row"><button class="btn grow" style="background:#C9A55B;color:#2A1C1A" data-add="앞">앞 鬼錢通寶</button><button class="btn grow" style="background:#5A3A2A" data-add="뒤">뒤 管局</button></div>
+        <div class="row"><button class="btn grow" style="background:#C9A55B;color:#2A1C1A" data-add="앞">앞</button><button class="btn grow" style="background:#5A3A2A" data-add="뒤">뒤</button></div>
         <div class="row"><button class="btn ghost sm grow" data-del ${seq.length ? '' : 'disabled'}>칸 지우기</button><button class="btn sm grow" data-throw ${seq.length ? '' : 'disabled'}>던지기 (${seq.length}개)</button></div>
         ${g && s > 0 ? `<button class="btn ghost full" data-stop>그만하고 받기 · ${P(payout(s, false, feeFor()))}</button>` : ''}</div>` : ''}
       ${g && g.끝 ? `<div class="panel col"><button class="btn full" data-again>${mode === 'practice' ? '다시 연습' : '처음으로'}</button>${mode === 'practice' ? '<button class="btn ghost full" data-m="real">실전으로</button>' : ''}</div>` : ''}
@@ -107,18 +115,25 @@ screen('gwijeon', { title: '귀전 던지기', noQuiet: true, enter: '귀전함 
     if (q('[data-coupon]')) q('[data-coupon]').onclick = async () => { try { const r = await post('gwijeon.coupon', { 판ID: game.판ID }); game = r.판; seq = []; draw('쿠폰을 썼습니다. 다시 적어 던지세요.'); } catch (e) { fail(e); } };
     if (q('[data-again]')) q('[data-again]').onclick = async () => { seq = []; if (mode === 'practice') { prac = null; draw(); } else { game = null; info = await get('gwijeon.active', { 요원번호: S.agent }); await refreshMe(); draw(); } };
   };
-  const animate = async (seqUsed, results) => {
+  // 던지는 모션은 한 번, 결과는 탕·탕·탕 바로바로
+  const slotRow = (seqUsed, res) => seqUsed.map((f, i) => `<span class="seqslot ${f === '앞' ? 'f' : 'b'} ${res && i < res.length ? (res[i] === f ? 'ok' : 'ng') : ''}">${f}</span>`).join('');
+  const tossStart = (seqUsed) => {
     const box = $('[data-coins]', el);
-    const slots = seqUsed.map((f) => `<span class="seqslot ${f === '앞' ? 'f' : 'b'}">${f}</span>`);
-    for (let i = 0; i < results.length; i++) {
-      box.innerHTML = `<div class="col" style="align-items:center"><div class="col" style="align-items:center">${coinHTML(results[i], 'toss')}<div class="coinshadow toss"></div></div><div class="row" style="gap:6px;margin-top:12px">${slots.join('')}</div></div>`;
-      await sleep(reduced() ? 0 : 1500);
-      const ok = results[i] === seqUsed[i];
-      slots[i] = `<span class="seqslot ${seqUsed[i] === '앞' ? 'f' : 'b'} ${ok ? 'ok' : 'ng'}">${seqUsed[i]}</span>`;
-      box.innerHTML = `<div class="col" style="align-items:center">${coinHTML(results[i])}<div class="coinshadow"></div><div class="row" style="gap:6px;margin-top:12px">${slots.join('')}</div><b style="margin-top:8px;color:${ok ? '#9FD3A8' : '#F0A49A'}">${ok ? '맞힘' : '틀림'}</b></div>`;
-      await sleep(reduced() ? 0 : 500);
-    }
+    box.innerHTML = `<div class="col" style="align-items:center"><div class="col" style="align-items:center">${coinHTML('앞', 'toss')}<div class="coinshadow toss"></div></div><div class="row" style="gap:6px;margin-top:12px">${slotRow(seqUsed)}</div></div>`;
+    return Date.now();
   };
+  const reveal = async (t0, seqUsed, results) => {
+    await sleep(Math.max(0, (reduced() ? 0 : 1300) - (Date.now() - t0)));
+    const box = $('[data-coins]', el);
+    for (let i = 1; i <= results.length; i++) {
+      const ok = results[i - 1] === seqUsed[i - 1];
+      box.innerHTML = `<div class="col" style="align-items:center"><div class="row" style="gap:8px;justify-content:center;flex-wrap:wrap">${results.slice(0, i).map((f) => `<div style="transform:scale(.62);margin:-18px -14px">${coinHTML(f)}</div>`).join('')}</div>
+        <div class="row" style="gap:6px;margin-top:10px">${slotRow(seqUsed, results.slice(0, i))}</div><b style="margin-top:8px;color:${ok ? '#9FD3A8' : '#F0A49A'}">${ok ? (i === results.length && results.length === seqUsed.length ? '모두 맞힘' : '맞힘') : '틀림'}</b></div>`;
+      await sleep(reduced() ? 0 : 280);
+    }
+    await sleep(reduced() ? 0 : 500);
+  };
+  const animate = async (seqUsed, results) => reveal(tossStart(seqUsed), seqUsed, results);
   const doThrow = async () => {
     const used = seq.slice();
     $$('button', el).forEach((b) => (b.disabled = true));
@@ -132,6 +147,7 @@ screen('gwijeon', { title: '귀전 던지기', noQuiet: true, enter: '귀전함 
       else draw(`모두 맞혔습니다 · 성공 ${prac.성공}회`);
       return;
     }
+    const t0 = tossStart(used); // 누르자마자 던지는 모션
     try {
       if (!game) {
         const st = await post('gwijeon.start', { 받는요원: recv.번호, 던지는요원: S.agent }, { quiet: true });
@@ -139,7 +155,7 @@ screen('gwijeon', { title: '귀전 던지기', noQuiet: true, enter: '귀전함 
         if (st.이어하기) { toast('진행 중인 판이 있어 이어서 던집니다.'); seq = []; draw(); return; }
       }
       const r = await post('gwijeon.throw', { 판ID: game.판ID, 순서: used, 요원번호: S.agent }, { quiet: true });
-      await animate(used, r.결과); seq = [];
+      await reveal(t0, used, r.결과); seq = [];
       game = r.판;
       if (r.끝) { game.끝 = true; draw(r.실패 ? (r.판.성공 ? `성공 ${r.판.성공}회 뒤 실패` : '첫 판 실패 · 참가비 반환') : `${r.판.성공}회 연속 성공!`); refreshMe(); openDoc(r.doc); }
       else if (r.실패) draw('틀렸습니다!');
@@ -162,21 +178,24 @@ screen('ladder', { title: '사다리 타기', enter: '사다리 판을 펴는 �
   const r = await get('ladder.list', { 요원번호: S.agent });
   el.innerHTML = `${header('사다리 타기', 'WELFARE / LADDER')}${evBand('SD')}
     <section class="dark" style="background:#3A2A18;color:#F4EEDD"><p class="lead">판을 열고 링크를 밴드에 붙이면, 5명이 모이는 순간 자동으로 시작합니다.</p>
-      <span class="small" style="color:#D8C8A8">참가비 ${P(r.참가비)} (첫 참여 무료) · ${r.상금.map((x) => `${esc(x.신수)} ${fmt(x.금액)}`).join(' · ')} · 자정까지 안 차면 환불</span></section>
+      <span class="small" style="color:#D8C8A8">참가비 ${P(r.참가비)} (첫 참여 무료) · 신수를 골라 내려가면 ${r.상금.map((x) => Number(x.금액)).sort((a, c) => c - a).map(fmt).join(' / ')}P 중 하나 · 자정까지 안 차면 환불</span></section>
     ${r.오늘참가 ? `<div class="status click" onclick="go('ladder/${r.오늘참가}')"><span class="lamp"></span><span>오늘 ${r.오늘참가}번 판에 참가했어요 (하루 한 판)</span></div>` : ''}
-    <div class="panel col"><button class="btn full" data-open ${r.오늘참가 ? 'disabled' : ''}>새 판 열기</button><span class="tiny sub">판을 연 요원도 칸 하나를 골라 함께 참가합니다. 내 참가비: ${r.내참가비 ? P(r.내참가비) : '0P (무료)'}</span></div>
+    <div class="panel col"><button class="btn full" data-open ${r.오늘참가 ? 'disabled' : ''}>새 판 열기</button><span class="tiny sub">판을 연 요원도 신수 하나를 골라 함께 참가합니다. 내 참가비: ${r.내참가비 ? P(r.내참가비) : '0P (무료)'}</span></div>
     <div style="padding:0 16px"><h2 class="date-h">모집 중</h2>${r.모집.length ? `<div class="list">${r.모집.map((b) => `<button class="li" onclick="go('ladder/${b.판번호}')"><span class="mark" style="border-top-color:#6B4A2A;color:#6B4A2A">${b.판번호}</span><div class="grow col" style="gap:2px"><span class="tt">${esc(label(b.연요원))} 요원의 판</span><span class="ss">${esc(b.연일시)}</span></div><b class="mono">${b.참가수}/5</b></button>`).join('')}</div>` : '<div class="empty">모집 중인 판이 없습니다.</div>'}
     ${r.오늘끝남.length ? `<h2 class="date-h">오늘 끝난 판</h2><div class="list">${r.오늘끝남.map((b) => `<button class="li" onclick="go('ladder/${b.판번호}')"><span class="mark" style="border-top-color:#999">${b.판번호}</span><div class="grow col" style="gap:2px"><span class="tt">${b.상태 === '완료' ? '결과 나옴' : '해산 · 환불'}</span><span class="ss">${esc(b.끝난일시)}</span></div></button>`).join('')}</div>` : ''}</div>`;
   $('[data-open]', el).onclick = async () => {
-    const m = modal(`<h3>몇 번 칸에 설까요?</h3><p class="small sub">판을 연 요원도 칸 하나를 골라 참가합니다. 참가비 ${r.내참가비 ? P(r.내참가비) : '0P (첫 참여 무료)'}</p>
-      <div class="row" style="gap:6px">${[1, 2, 3, 4, 5].map((i) => `<button class="slotbtn grow" data-s="${i}"><b style="font-size:18px">${i}</b>칸</button>`).join('')}</div><div class="acts"><button class="btn ghost" data-x>취소</button></div>`);
+    const bs = r.상금.map((x) => x.신수);
+    const m = modal(`<h3>어느 신수를 고를까요?</h3><p class="small sub">판을 연 요원도 신수 하나를 골라 참가합니다. 참가비 ${r.내참가비 ? P(r.내참가비) : '0P (첫 참여 무료)'}</p>
+      <div class="row" style="gap:6px">${bs.map((nm, i) => `<button class="slotbtn grow" data-s="${i + 1}"><b style="font-size:15px">${esc(nm)}</b></button>`).join('')}</div><div class="acts"><button class="btn ghost" data-x>취소</button></div>`);
     $('[data-x]', m).onclick = () => m.close();
     $$('[data-s]', m).forEach((b) => (b.onclick = async () => {
       m.close();
-      try { const x = await post('ladder.open', { 요원번호: S.agent, 칸: Number(b.dataset.s) }); refreshMe(); shareBoard(x.판, true); go('ladder/' + x.판.판번호); } catch (e) { fail(e); }
+      try { const x = await post('ladder.open', { 요원번호: S.agent, 칸: Number(b.dataset.s) }); refreshMe(); S.afterRoute = () => shareBoard(x.판, true); go('ladder/' + x.판.판번호); } catch (e) { fail(e); }
     }));
   };
 });
+const BEASTS = ['구미호', '해태', '청룡', '주작', '백호'];
+function beastOf(b, slot) { return ((b && b.칸신수 && b.칸신수.length ? b.칸신수 : BEASTS)[Number(slot) - 1]) || slot + '칸'; }
 function boardLink(b) { return b.링크 && b.링크.startsWith('http') ? b.링크 : location.origin + location.pathname + '#ladder/' + b.판번호; }
 function shareBoard(b, opened) {
   b = Object.assign({}, b, { 링크: boardLink(b) });
@@ -200,21 +219,22 @@ async function ladderBoard(el, no) {
     <div class="split"><div><section class="panel" style="background:#F4EEDD;border-color:#CBBE9F">
       <div class="row" style="gap:6px;margin-bottom:10px">${b.칸.map((s) => {
         const me2 = s.요원 && s.요원.번호 === String(S.agent);
-        return `<button class="slotbtn grow ${s.요원 ? 'taken' : ''} ${me2 ? 'me' : ''}" data-slot="${s.칸}" ${s.요원 || b.상태 !== '모집' || mine ? 'disabled' : ''}>${s.요원 ? photo(s.요원, 'xs') + `<b>${esc(s.요원.이름.split(' ')[0])}</b>` : `<b style="font-size:16px">${s.칸}</b>빈 칸`}</button>`;
+        const bn = beastOf(b, s.칸);
+        return `<button class="slotbtn grow ${s.요원 ? 'taken' : ''} ${me2 ? 'me' : ''}" data-slot="${s.칸}" ${s.요원 || b.상태 !== '모집' || mine ? 'disabled' : ''}><span class="tiny">${esc(bn)}</span>${s.요원 ? photo(s.요원, 'xs') + `<b>${esc(s.요원.이름.split(' ')[0])}</b>` : '<b>빈 자리</b>'}</button>`;
       }).join('')}</div>
       <div class="lad" data-lad>${ladderSvg(b, done, done && mine ? mine : 0)}</div></section></div>
     <div><div class="panel col">${b.상태 === '모집' ? `<div class="between"><span class="small sub">참가 ${b.참가수}/5 · 연 요원 ${esc(label(b.연요원))}</span></div>
-      ${mine ? `<span class="small">${mine}칸에 참가 중 · 5명이 모이면 자동 시작</span><button class="btn ghost full" data-leave>빠지기 (참가비 환불)</button>` : `<span class="small">빈 칸을 눌러 참가하세요 · 참가비 ${r.내참가비 ? P(r.내참가비) : '0P (무료)'}</span>`}
+      ${mine ? `<span class="small">${esc(beastOf(b, mine))}(으)로 참가 중 · 5명이 모이면 자동 시작</span><button class="btn ghost full" data-leave>빠지기 (참가비 환불)</button>` : `<span class="small">빈 신수를 눌러 참가하세요 · 참가비 ${r.내참가비 ? P(r.내참가비) : '0P (무료)'}</span>`}
       <button class="btn full" data-share>${ICON.copy} 판 링크 · 모집 공고</button>` : ''}
-      ${done ? `<button class="btn full" data-board>결과판 이미지</button>${r.doc ? '<button class="btn ghost full" data-mydoc>내 확인증</button>' : ''}${mine ? '<button class="btn ghost full" data-replay>연출 다시 보기</button>' : ''}` : ''}
+      ${done ? '<button class="btn full" data-board>결과판 이미지</button>' : ''}
       <button class="btn ghost full" onclick="go('ladder')">판 목록</button></div></div></div>`;
   $$('[data-slot]', el).forEach((btn) => (btn.onclick = async () => {
     const slot = Number(btn.dataset.slot);
-    if (!(await confirmBox({ title: `${slot}칸에 참가할까요?`, body: `참가비 ${r.내참가비 ? P(r.내참가비) : '0P (무료)'}${r.오늘참가 ? '<br><span class="minus small">오늘 이미 다른 판에 참가했어요.</span>' : ''}`, ok: '참가' }))) return;
+    if (!(await confirmBox({ title: `${beastOf(b, slot)}(으)로 참가할까요?`, body: `참가비 ${r.내참가비 ? P(r.내참가비) : '0P (무료)'}${r.오늘참가 ? '<br><span class="minus small">오늘 이미 다른 판에 참가했어요.</span>' : ''}`, ok: '참가' }))) return;
     try {
       const x = await post('ladder.join', { 판번호: b.판번호, 칸: slot, 요원번호: S.agent });
       refreshMe();
-      if (x.시작) { await playLadder(el, x.판, slot); ladderFinale(x.판, x.결과서류); } else { toast(`${slot}칸에 참가했습니다.`); ladderBoard(el, no); }
+      if (x.시작) { await ladderBoard(el, no); ladderFinale(x.판); } else { toast(`${beastOf(b, slot)}(으)로 참가했습니다.`); ladderBoard(el, no); }
     } catch (e) { fail(e); ladderBoard(el, no); }
   }));
   const q = (s) => $(s, el);
@@ -225,27 +245,12 @@ async function ladderBoard(el, no) {
   };
   if (q('[data-share]')) q('[data-share]').onclick = () => shareBoard(b);
   if (q('[data-board]')) q('[data-board]').onclick = () => ladderFinale(b, null, true);
-  if (q('[data-mydoc]')) q('[data-mydoc]').onclick = () => openDoc(r.doc);
-  if (q('[data-replay]')) q('[data-replay]').onclick = () => playLadder(el, b, mine);
   if (done && mine) post('ladder.seen', { 판번호: b.판번호, 요원번호: S.agent }, { quiet: true }).catch(() => {});
-}
-async function playLadder(el, b, slot) {
-  const box = $('[data-lad]', el); if (!box) return;
-  box.innerHTML = ladderSvg(b, true, 0);
-  await sleep(reduced() ? 0 : 700);
-  box.innerHTML = ladderSvg(b, true, slot);
-  const path = $('.ladpath', box);
-  if (path && !reduced()) {
-    const len = path.getTotalLength(); path.style.strokeDasharray = len; path.style.strokeDashoffset = len;
-    path.getBoundingClientRect(); path.style.transition = 'stroke-dashoffset 2.2s ease-in-out'; path.style.strokeDashoffset = 0;
-    await sleep(2400);
-  }
 }
 function ladderFinale(b, myDoc, quiet) {
   const m = modal(`${quiet ? '' : '<h3 style="color:#fff">결과가 나왔습니다!</h3>'}<div class="docbox">${ladderBoardImage(b)}</div>
-    <div class="col" style="width:min(360px,100%)"><button class="btn light full" data-save>${ICON.down} 결과판 이미지 저장</button>${myDoc ? '<button class="btn ghost full" style="color:#fff;border-color:#6B7780" data-doc>내 확인증</button>' : ''}
+    <div class="col" style="width:min(360px,100%)"><button class="btn light full" data-save>${ICON.down} 결과판 이미지 저장</button>
     <button class="btn ghost full" style="color:#fff;border-color:#6B7780" data-x>닫기</button>${quiet ? '' : '<span class="small" style="color:#C3CCD2;text-align:center">밴드 사다리 게시글에 올려 주세요</span>'}</div>`, 'docwin');
   $('[data-save]', m).onclick = () => saveImage($('.docbox > *', m), `사다리_${b.판번호}번판_결과`);
-  if ($('[data-doc]', m)) $('[data-doc]', m).onclick = () => openDoc(myDoc);
   $('[data-x]', m).onclick = () => { m.close(); route(); };
 }

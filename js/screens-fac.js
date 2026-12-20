@@ -7,37 +7,81 @@ function couponSelect(coupons, label = '쓸 수 있는 쿠폰') {
 }
 
 /* S20 카페 [일상] */
+function qtyCtl(key, n, dark) {
+  return `<div class="qty2">${n ? `<button class="q-minus" data-dec="${esc(key)}" aria-label="빼기">−</button><span class="mono">${n}</span>` : ''}<button class="q-plus ${dark ? 'dk' : ''}" data-inc="${esc(key)}" aria-label="더하기">+</button></div>`;
+}
 screen('cafe', { title: '카페 [일상]', enter: '카페 [일상] 문을 여는 중…', color: '#22382C', fg: '#EEE8D8' }, async ({ el }) => {
   const cat = await get('catalog', { 상점: '카페', 요원번호: S.agent });
   const tabs = ['커피', '차·스무디', '디저트', '메뉴 외', 'VIP'];
   let tab = '커피';
-  const cart = []; // {품목ID, 이름, 맛, 수량, 가격, 메뉴외}
+  let vipAll = false;
+  const cart = []; // {key, 품목ID, 이름, 맛, 수량, 가격, 메뉴외}
+  const flav = {}; // 품목ID → 고른 맛
   const c = clock();
   const total = () => cart.reduce((a, x) => a + x.가격 * x.수량, 0);
   const count = () => cart.reduce((a, x) => a + x.수량, 0);
-  const add = (it, flavor) => { const f = cart.find((x) => x.품목ID === it.품목ID && x.맛 === (flavor || '') && !x.메뉴외); if (f) f.수량++; else cart.push({ 품목ID: it.품목ID, 이름: it.이름, 맛: flavor || '', 수량: 1, 가격: it.가격 }); };
+  const keyOf = (id, f) => id + '|' + (f || '');
+  const qtyOf = (k) => (cart.find((x) => x.key === k) || {}).수량 || 0;
+  const inc = (k) => {
+    const f = cart.find((x) => x.key === k);
+    if (f) { f.수량++; return; }
+    const [id, fl] = k.split('|'); const it = cat.품목.find((x) => x.품목ID === id);
+    if (it) cart.push({ key: k, 품목ID: id, 이름: it.이름, 맛: fl || '', 수량: 1, 가격: it.가격 });
+  };
+  const dec = (k) => { const i = cart.findIndex((x) => x.key === k); if (i < 0) return; cart[i].수량--; if (cart[i].수량 <= 0) cart.splice(i, 1); };
+  const vipInfo = () => {
+    const cats = ['커피', '차·스무디', '디저트'];
+    const rows = cats.map((g) => {
+      const its = cat.품목.filter((x) => x.분류 === g);
+      const n = its.reduce((a, x) => a + (vipAll && g === '디저트' && x.맛.length ? x.맛.length : 1), 0);
+      const sum = its.reduce((a, x) => a + x.가격 * (vipAll && g === '디저트' && x.맛.length ? x.맛.length : 1), 0);
+      return { g, n, sum };
+    });
+    const key = vipAll ? '50' : '33';
+    return { rows, key, n: rows.reduce((a, x) => a + x.n, 0), price: cat.VIP[key], gross: rows.reduce((a, x) => a + x.sum, 0) };
+  };
   const draw = () => {
     const items = cat.품목.filter((x) => x.분류 === tab);
+    const priceSet = [...new Set(items.map((x) => x.가격))];
+    let body;
+    if (tab === 'VIP') {
+      const v = vipInfo();
+      body = `<div class="vipcard"><span class="vipbadge">VIP</span><h2 class="serif" style="margin:0;font-size:21px;line-height:1.45">"사장님, 여기서부터 저기까지!"</h2>
+        <span class="small" style="color:#CFDACF;line-height:1.6">메뉴판에 있는 모든 메뉴를 한 번씩, 한꺼번에 주문합니다.</span>
+        <div class="col" style="gap:6px;font-size:13px;border-top:1px solid #3C5446;padding-top:10px">${v.rows.map((r) => `<span class="between"><span>${esc(r.g)}</span><span class="mono">${r.n}종 · ${P(r.sum)}</span></span>`).join('')}</div>
+        <button class="viptoggle ${vipAll ? 'on' : ''}" data-vipall><span class="box"></span>디저트 맛까지 전부 (쿠키·소금빵 맛별로)</button>
+        <div class="between" style="align-items:baseline"><span class="small" style="color:#CFDACF">${v.key}종 · 따로 사면 <s>${P(v.gross)}</s></span><span class="mono" style="font-size:24px;color:#E9CD86">${P(v.price)}</span></div>
+        <button class="btn full" style="min-height:52px;background:#C9A55B;color:#1D2126;font-size:15px" data-vip="${v.key}">VIP 주문하기</button></div>`;
+    } else if (tab === '메뉴 외') {
+      body = `<div class="panel col" style="margin:0"><span class="small sub">메뉴판에 없는 것도 주문할 수 있어요. 1개 ${P(cat.메뉴외가격)}</span><div class="row"><input class="inp" data-outname placeholder="예: 데운 우유, 커스터드 푸딩" maxlength="30"><button class="btn" data-outadd>담기</button></div></div>`;
+    } else {
+      body = `<div class="menucard"><div class="between" style="padding:12px 14px 8px;align-items:baseline"><h2 style="margin:0;font-size:14px">${esc(tab)}</h2><span class="mono small sub">${priceSet.length === 1 ? P(priceSet[0]) : ''}</span></div>
+        ${items.map((it) => {
+          const f = it.맛.length ? (flav[it.품목ID] || it.맛[0]) : '';
+          const k = keyOf(it.품목ID, f);
+          return `<div class="menurow"><div class="row" style="gap:10px;min-height:36px"><span class="grow col" style="gap:1px;min-width:0"><span style="font-size:14px;font-weight:500">${esc(it.이름)}</span><span class="tiny sub">${priceSet.length === 1 ? '' : P(it.가격) + (it.설명 ? ' · ' : '')}${esc(it.설명 || '')}</span></span>${qtyCtl(k, qtyOf(k), true)}</div>
+            ${it.맛.length ? `<div class="chips" style="gap:5px">${it.맛.map((fl) => { const n = qtyOf(keyOf(it.품목ID, fl)); return `<button class="chip sm ${fl === f ? 'on' : ''}" data-flav="${esc(it.품목ID)}" data-f="${esc(fl)}">${esc(fl)}${n ? ` <b>${n}</b>` : ''}</button>`; }).join('')}</div>` : ''}</div>`;
+        }).join('')}</div>`;
+    }
     el.innerHTML = `${header('카페 [일상]', 'WELFARE / CAFE')}${evBand('CF')}
       <section class="dark" style="background:#22382C"><div class="between"><span class="row small" style="color:#BFD3C3"><span class="teamdot" style="background:#7FC49A"></span>영업 중</span><span class="mono tiny" style="color:#BFD3C3">${c.date} ${c.time}</span></div>
         <p class="lead">달이 질 무렵까지, 홀린 듯 들르는 복지동 1층 카페.</p><span class="small" style="color:#BFD3C3;line-height:1.6">주문하면 바로 결제되고 오늘 날짜 이용권이 나옵니다. 이용권을 밴드 [카페] 글에 붙여 RP를 이어가세요.</span></section>
       <div class="chips" style="padding:12px 16px 0">${tabs.map((t) => `<button class="chip ${t === tab ? 'on' : ''}" data-tab="${t}">${t}</button>`).join('')}</div>
-      <div style="padding:10px 16px 140px">${tab === 'VIP' ? `<div class="list">${['33', '50'].map((k) => `<div class="li"><div class="grow col" style="gap:2px"><span class="tt">사장님, 여기서부터 저기까지! (${k}종)</span><span class="ss">${k === '33' ? '전 메뉴 한 번씩' : '디저트 맛까지 전부'}</span></div><b class="mono">${P(cat.VIP[k])}</b><button class="btn sm" data-vip="${k}">주문</button></div>`).join('')}</div>`
-        : tab === '메뉴 외' ? `<div class="panel col" style="margin:0"><span class="small sub">메뉴판에 없는 것도 주문할 수 있어요. 1개 ${P(cat.메뉴외가격)}</span><div class="row"><input class="inp" data-outname placeholder="예: 데운 우유, 커스터드 푸딩" maxlength="30"><button class="btn" data-outadd>담기</button></div></div>`
-        : `<div class="list">${items.map((it) => `<div class="li" style="flex-wrap:wrap"><div class="grow col" style="gap:2px"><span class="tt">${esc(it.이름)}</span>${it.설명 ? `<span class="ss">${esc(it.설명)}</span>` : ''}</div><b class="mono" style="font-size:13px">${P(it.가격)}</b>
-            ${it.맛.length ? `<div class="chips" style="width:100%">${it.맛.map((f) => `<button class="chip" data-add="${esc(it.품목ID)}" data-f="${esc(f)}">+ ${esc(f)}</button>`).join('')}</div>` : `<button class="btn sm" data-add="${esc(it.품목ID)}">담기</button>`}</div>`).join('')}</div>`}
-      ${cart.length ? `<h2 class="date-h">담은 메뉴</h2><div class="list">${cart.map((x, i) => `<div class="li"><div class="grow col" style="gap:2px"><span class="tt">${esc(x.이름)}${x.맛 ? ` <span class="sub">· ${esc(x.맛)}</span>` : ''}</span><span class="ss">${P(x.가격)}</span></div><div class="qty"><button data-dec="${i}">−</button><span>${x.수량}</span><button data-inc="${i}">+</button></div></div>`).join('')}</div>` : ''}</div>
+      <div style="padding:10px 16px 140px">${body}
+      ${cart.length ? `<h2 class="date-h">담은 메뉴</h2><div class="list">${cart.map((x) => `<div class="li"><div class="grow col" style="gap:2px"><span class="tt">${esc(x.이름)}${x.맛 ? ` <span class="sub">· ${esc(x.맛)}</span>` : ''}</span><span class="ss">${P(x.가격)}</span></div>${qtyCtl(x.key, x.수량)}</div>`).join('')}</div>` : ''}</div>
       ${cart.length ? `<div class="cartbar"><span><b>${count()}개</b> · <span class="mono">${P(total())}</span></span><button class="btn light sm" data-order>주문서</button></div>` : ''}`;
+    const y = window.scrollY;
     $$('[data-tab]', el).forEach((b) => (b.onclick = () => { tab = b.dataset.tab; draw(); }));
-    $$('[data-add]', el).forEach((b) => (b.onclick = () => { add(cat.품목.find((x) => x.품목ID === b.dataset.add), b.dataset.f); toast(`${b.dataset.f ? b.dataset.f + ' ' : ''}담았어요`, 900); draw(); }));
-    $$('[data-inc]', el).forEach((b) => (b.onclick = () => { cart[b.dataset.inc].수량++; draw(); }));
-    $$('[data-dec]', el).forEach((b) => (b.onclick = () => { const x = cart[b.dataset.dec]; x.수량--; if (x.수량 <= 0) cart.splice(b.dataset.dec, 1); draw(); }));
-    const oa = $('[data-outadd]', el); if (oa) oa.onclick = () => { const n = $('[data-outname]', el).value.trim(); if (!n) return toast('이름을 적어 주세요.'); cart.push({ 이름: n, 맛: '', 수량: 1, 가격: cat.메뉴외가격, 메뉴외: true }); draw(); };
+    $$('[data-inc]', el).forEach((b) => (b.onclick = () => { inc(b.dataset.inc); draw(); window.scrollTo(0, y); }));
+    $$('[data-dec]', el).forEach((b) => (b.onclick = () => { dec(b.dataset.dec); draw(); window.scrollTo(0, y); }));
+    $$('[data-flav]', el).forEach((b) => (b.onclick = () => { flav[b.dataset.flav] = b.dataset.f; draw(); window.scrollTo(0, y); }));
+    const oa = $('[data-outadd]', el); if (oa) oa.onclick = () => { const n = $('[data-outname]', el).value.trim(); if (!n) return toast('이름을 적어 주세요.'); const k = 'OUT|' + n; const f = cart.find((x) => x.key === k); if (f) f.수량++; else cart.push({ key: k, 이름: n, 맛: '', 수량: 1, 가격: cat.메뉴외가격, 메뉴외: true }); draw(); };
+    const va = $('[data-vipall]', el); if (va) va.onclick = () => { vipAll = !vipAll; draw(); };
     $$('[data-vip]', el).forEach((b) => (b.onclick = () => orderSheet(b.dataset.vip)));
     const ob = $('[data-order]', el); if (ob) ob.onclick = () => orderSheet(null);
   };
   const orderSheet = (vip) => {
-    const lines = vip ? [{ 이름: `사장님, 여기서부터 저기까지! (${vip}종)`, 수량: 1, 가격: cat.VIP[vip] }] : cart;
+    const lines = vip ? [{ 이름: `VIP · 사장님, 여기서부터 저기까지! (${vip}종)`, 수량: 1, 가격: cat.VIP[vip] }] : cart;
     const sum = lines.reduce((a, x) => a + x.가격 * x.수량, 0);
     const m = modal(`<h3>주문서</h3><div class="list" style="margin-bottom:10px">${lines.map((x) => `<div class="li"><span class="grow">${esc(x.이름)}${x.맛 ? ` · ${esc(x.맛)}` : ''} × ${x.수량}</span><span class="mono">${P(x.가격 * x.수량)}</span></div>`).join('')}</div>
       <div class="between" style="font-weight:700;margin:6px 2px 12px"><span>합계</span><span class="mono" style="font-size:18px">${cat.무료기간 ? `<s class="sub">${P(sum)}</s> 0P` : P(sum)}</span></div>
@@ -58,7 +102,7 @@ screen('cafe', { title: '카페 [일상]', enter: '카페 [일상] 문을 여는
         const body = { 주문요원: S.agent, 카드주인: cp.get(), 쿠폰ID: coupon || undefined };
         if (vip) body.VIP종류 = vip; else { body.품목 = cart.filter((x) => !x.메뉴외).map((x) => ({ 품목ID: x.품목ID, 맛: x.맛, 수량: x.수량 })); body.메뉴외 = cart.filter((x) => x.메뉴외).map((x) => ({ 이름: x.이름, 수량: x.수량 })); }
         const r = await post('cafe.order', body);
-        m.close(); cart.length = 0; refreshMe(); draw(); openDoc(r.doc, { note: '당일 유효 · 이용권을 밴드 [카페] 글에 붙여 주세요' });
+        m.close(); if (!vip) cart.length = 0; refreshMe(); draw(); openDoc(r.doc, { note: '당일 유효 · 이용권을 밴드 [카페] 글에 붙여 주세요' });
       } catch (e) { fail(e); }
     };
   };
@@ -79,22 +123,25 @@ screen('bar', { title: '모던 BAR 백일몽', enter: '백일몽 문을 여는 �
   }
   const cat = await get('catalog', { 상점: '바', 요원번호: S.agent });
   const tabs = cat.구분가격.map((x) => x.구분);
-  let tab = tabs[0]; const picked = new Set();
+  let tab = tabs[0]; const picked = new Map(); // 품목ID → 잔 수
   const priceOf = (g) => (cat.구분가격.find((x) => x.구분 === g) || {}).가격 || 0;
+  const cups = () => [...picked.values()].reduce((a, n) => a + n, 0);
   const draw = () => {
     const pickedItems = cat.품목.filter((x) => picked.has(x.품목ID));
     const groups = [...new Set(pickedItems.map((x) => x.분류))];
     const sum = groups.reduce((a, g) => a + priceOf(g), 0);
+    const y = window.scrollY;
     el.innerHTML = `${header('모던 BAR 백일몽', 'WELFARE / BAR')}${evBand('BM')}
       <section class="dark" style="background:#1B1420;color:#EDE3D0;border:1px solid #3A2A36"><div class="between"><span class="mono tiny" style="letter-spacing:.3em;color:#C9A55B">MODERN BAR · 白日夢</span><span class="mono tiny" style="color:#B5A8B2">${clock().time}</span></div>
         <p class="lead">깨고 싶지 않은 꿈 같은 밤, 한 잔 하고 가시죠.</p>
         <div class="row" style="align-items:flex-start;background:#251B26;border:1px solid #3A2A36;border-radius:10px;padding:10px 12px"><span class="teamdot" style="background:#C9A55B;margin-top:6px"></span><span class="small" style="color:#CDBFCB;line-height:1.6">처음 한 번만 결제하면, 오늘 밤은 자정까지 결제 없이 편하게 주문하실 수 있어요. 같은 구분은 여러 잔이어도 한 번만.</span></div></section>
       <div class="chips" style="padding:12px 16px 0">${tabs.map((t) => `<button class="chip ${t === tab ? 'on' : ''}" data-tab="${esc(t)}">${esc(t)} · ${P(priceOf(t))}</button>`).join('')}</div>
-      <div style="padding:10px 16px 140px"><div class="list">${cat.품목.filter((x) => x.분류 === tab).map((it) => `<button class="li" data-pick="${esc(it.품목ID)}"><div class="grow col" style="gap:2px"><span class="tt">${esc(it.이름)}</span>${it.설명 ? `<span class="ss">${esc(it.설명)}</span>` : ''}</div><span class="chip ${picked.has(it.품목ID) ? 'on' : ''}" style="min-height:30px;display:flex;align-items:center">${picked.has(it.품목ID) ? '담음' : '담기'}</span></button>`).join('')}</div>
-      ${groups.length ? `<div class="panel" style="margin:12px 0 0">${groups.map((g) => `<div class="between small" style="padding:3px 0"><span>${esc(g)} <span class="sub">(${pickedItems.filter((x) => x.분류 === g).map((x) => esc(x.이름)).join(', ')})</span></span><span class="mono">${P(priceOf(g))}</span></div>`).join('')}</div>` : ''}</div>
-      ${picked.size ? `<div class="cartbar" style="background:#1B1420;border:1px solid #C9A55B"><span>${picked.size}잔 · <span class="mono" style="color:#E9CD86">${cat.무료기간 ? '0P' : P(sum)}</span></span><button class="btn gold sm" data-pay>결제</button></div>` : ''}`;
+      <div style="padding:10px 16px 140px"><div class="list">${cat.품목.filter((x) => x.분류 === tab).map((it) => `<div class="li"><div class="grow col" style="gap:2px"><span class="tt">${esc(it.이름)}</span>${it.설명 ? `<span class="ss">${esc(it.설명)}</span>` : ''}</div>${qtyCtl(it.품목ID, picked.get(it.품목ID) || 0, true)}</div>`).join('')}</div>
+      ${groups.length ? `<div class="panel" style="margin:12px 0 0">${groups.map((g) => `<div class="between small" style="padding:3px 0"><span>${esc(g)} <span class="sub">(${pickedItems.filter((x) => x.분류 === g).map((x) => esc(x.이름) + (picked.get(x.품목ID) > 1 ? ' ×' + picked.get(x.품목ID) : '')).join(', ')})</span></span><span class="mono">${P(priceOf(g))}</span></div>`).join('')}</div>` : ''}</div>
+      ${picked.size ? `<div class="cartbar" style="background:#1B1420;border:1px solid #C9A55B"><span>${cups()}잔 · <span class="mono" style="color:#E9CD86">${cat.무료기간 ? '0P' : P(sum)}</span></span><button class="btn gold sm" data-pay>결제</button></div>` : ''}`;
     $$('[data-tab]', el).forEach((b) => (b.onclick = () => { tab = b.dataset.tab; draw(); }));
-    $$('[data-pick]', el).forEach((b) => (b.onclick = () => { const id = b.dataset.pick; picked.has(id) ? picked.delete(id) : picked.add(id); draw(); }));
+    $$('[data-inc]', el).forEach((b) => (b.onclick = () => { const id = b.dataset.inc; picked.set(id, (picked.get(id) || 0) + 1); draw(); window.scrollTo(0, y); }));
+    $$('[data-dec]', el).forEach((b) => (b.onclick = () => { const id = b.dataset.dec; const n = (picked.get(id) || 0) - 1; if (n <= 0) picked.delete(id); else picked.set(id, n); draw(); window.scrollTo(0, y); }));
     const pb = $('[data-pay]', el); if (pb) pb.onclick = () => {
       const m = modal(`<h3>오늘 밤 계산</h3><div class="between" style="font-weight:700;margin-bottom:12px"><span>이용 금액</span><span class="mono" style="font-size:18px">${cat.무료기간 ? `<s class="sub">${P(sum)}</s> 0P` : P(sum)}</span></div>
         <div data-card></div><div style="height:10px"></div>${cat.무료기간 ? '' : couponSelect(cat.쿠폰)}<div class="acts"><button class="btn ghost" data-x>더 고르기</button><button class="btn gold" data-ok>결제</button></div>`);
@@ -102,7 +149,8 @@ screen('bar', { title: '모던 BAR 백일몽', enter: '백일몽 문을 여는 �
       $('[data-x]', m).onclick = () => m.close();
       $('[data-ok]', m).onclick = async () => {
         if (!(await confirmBox({ title: cat.무료기간 ? '무료로 계산합니다' : `${P(sum)}를 사용합니다`, body: `결제 카드: <b>${esc(cp.label())}</b>`, ok: '결제' }))) return;
-        try { const r = await post('bar.order', { 주문요원: S.agent, 카드주인: cp.get(), 메뉴: [...picked], 쿠폰ID: ($('[data-coupon]', m) || {}).value || undefined }); m.close(); refreshMe(); openDoc(r.doc, { onClose: () => route() }); }
+        const menu = []; picked.forEach((n, id) => { for (let i = 0; i < n; i++) menu.push(id); });
+        try { const r = await post('bar.order', { 주문요원: S.agent, 카드주인: cp.get(), 메뉴: menu, 쿠폰ID: ($('[data-coupon]', m) || {}).value || undefined }); m.close(); refreshMe(); openDoc(r.doc, { onClose: () => route() }); }
         catch (e) { fail(e); if (e.code === 'BAR_DONE') { m.close(); route(); } }
       };
     };
@@ -148,20 +196,28 @@ screen('cafeteria', { title: '구내식당', enter: '구내식당 문을 여는 
   }
 });
 
-/* S23 도원경 */
+/* S23 도원경: 500자 이상 로그를 붙여 넣으면 초기화 신청 */
 screen('dowon', { title: '도원경', enter: '도원경 길을 여는 중…', color: '#5A3446', fg: '#F6E8EE' }, async ({ el }) => {
   const me = await refreshMe();
   const set = S.boot.설정 || {};
   const price = Number(set.도원경가격 || 500);
+  const need = Number(set.도원경_최소글자 || 500);
   const freeEv = (me.이벤트 || []).find((e) => e.무료.includes('DW'));
   const coupons = (me.쿠폰 || []).filter((c) => c.대상 === 'FACILITY_FREE');
   el.innerHTML = `${header('도원경', 'WELFARE / DOWONGYEONG')}${evBand('DW')}
     <section class="dark" style="background:#5A3446;color:#F6E8EE"><p class="lead">복사꽃 흩날리는 곳. 머물다 보면 동화율이 맑아집니다.</p>
-      <span class="small" style="color:#E6C9D6;line-height:1.6">${P(price)}를 내고 공백 포함 500자 이내 로그를 남기면 동화율이 0%로 초기화됩니다. 로그는 밴드 도원경 게시글에.</span></section>
-    <div class="panel col"><div class="between"><span class="small sub">초기화 비용</span><b class="mono">${freeEv ? `<s>${P(price)}</s> 0P` : P(price)}</b></div><div data-card></div>${freeEv ? '' : couponSelect(coupons)}<button class="btn full" data-pay style="background:#5A3446">초기화 신청</button></div>`;
+      <span class="small" style="color:#E6C9D6;line-height:1.6">공백 포함 <b>${fmt(need)}자 이상</b> 로그를 붙여 넣고 ${P(price)}를 내면 동화율이 0%로 초기화됩니다. 로그는 밴드 도원경 게시글에.</span></section>
+    <div class="panel col"><b>도원경 로그</b><textarea class="inp" data-log style="min-height:180px" placeholder="밴드에 올린 로그를 그대로 붙여 넣어 주세요"></textarea>
+      <div class="between small"><span data-cnt class="mono">0자</span><span data-need class="sub">${fmt(need)}자 더 필요</span></div>
+      <span class="tiny sub">글은 서버에 보내지 않고 글자 수만 셉니다 (공백·줄바꿈 포함).</span></div>
+    <div class="panel col"><div class="between"><span class="small sub">초기화 비용</span><b class="mono">${freeEv ? `<s>${P(price)}</s> 0P` : P(price)}</b></div><div data-card></div>${freeEv ? '' : couponSelect(coupons)}<button class="btn full" data-pay style="background:#5A3446" disabled>초기화 신청</button></div>`;
   const cp = cardPicker($('[data-card]', el));
-  $('[data-pay]', el).onclick = async () => {
-    if (!(await confirmBox({ title: freeEv ? '무료로 신청합니다' : `${P(price)}를 사용합니다`, body: `결제 카드: <b>${esc(cp.label())}</b>`, ok: '신청' }))) return;
-    try { const r = await post('dowon.pay', { 주문요원: S.agent, 카드주인: cp.get(), 쿠폰ID: ($('[data-coupon]', el) || {}).value || undefined }); refreshMe(); openDoc(r.doc); } catch (e) { fail(e); }
+  const ta = $('[data-log]', el), pay = $('[data-pay]', el);
+  const upd = () => { const n = [...ta.value].length; $('[data-cnt]', el).textContent = fmt(n) + '자'; const left = need - n; $('[data-need]', el).innerHTML = left > 0 ? `${fmt(left)}자 더 필요` : '<b style="color:#2F6B45">신청할 수 있어요</b>'; pay.disabled = left > 0; };
+  ta.addEventListener('input', upd);
+  pay.onclick = async () => {
+    const n = [...ta.value].length;
+    if (!(await confirmBox({ title: freeEv ? '무료로 신청합니다' : `${P(price)}를 사용합니다`, body: `로그 ${fmt(n)}자 · 결제 카드: <b>${esc(cp.label())}</b>`, ok: '신청' }))) return;
+    try { const r = await post('dowon.pay', { 주문요원: S.agent, 카드주인: cp.get(), 글자수: n, 쿠폰ID: ($('[data-coupon]', el) || {}).value || undefined }); ta.value = ''; upd(); refreshMe(); openDoc(r.doc); } catch (e) { fail(e); }
   };
 });

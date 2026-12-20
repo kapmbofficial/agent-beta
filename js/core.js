@@ -97,14 +97,26 @@ function net(a, p, k) {
   INFLIGHT[k] = pr;
   return pr;
 }
+/* 화면이 서버를 기다리는 동안: 위쪽 진행 막대 + 0.3초 넘으면 "불러오는 중…" + 본문 터치 막기(잘못 누르기 방지) */
+let fgN = 0, fgT = null;
+function fg(pr) {
+  if (SWR.bg) return pr; // 뒤에서 조용히 다시 그릴 때는 표시하지 않음
+  if (fgN++ === 0) {
+    document.body.classList.add('loading');
+    fgT = setTimeout(() => { if (fgN > 0) document.body.classList.add('loading-slow'); }, 300);
+  }
+  const end = () => { if (--fgN <= 0) { fgN = 0; clearTimeout(fgT); document.body.classList.remove('loading', 'loading-slow'); } };
+  pr.then(end, end);
+  return pr;
+}
 async function get(a, p = {}, opt = {}) {
   const k = ckey(a, p);
-  if (NOSWR(a) || opt.fresh) return net(a, p, k);
+  if (NOSWR(a) || opt.fresh) return fg(net(a, p, k));
   const c = MEM[k];
-  if (!c) return net(a, p, k);
+  if (!c) return fg(net(a, p, k));
   if (SWR.fresh.has(k) && c.t >= SWR.lastPost) return c.v;
   // 내가 방금 쓴 뒤 화면 안에서 다시 그리는 경우엔 기다려서 새 값
-  if (c.t < SWR.lastPost && !SWR.entering) return net(a, p, k);
+  if (c.t < SWR.lastPost && !SWR.entering) return fg(net(a, p, k));
   const old = JSON.stringify(c.v), seq = routeSeq;
   net(a, p, k).then((v) => { if (JSON.stringify(v) !== old) swrChanged(k, v, seq); }).catch(() => {});
   return c.v;
@@ -352,7 +364,7 @@ async function route(opt) {
     ov.innerHTML = `<span class="ring"></span><span>${esc(def.enter)}</span>`;
     main.appendChild(ov); shownAt = Date.now();
   }, 150) : null;
-  SWR.entering = true;
+  SWR.entering = true; SWR.bg = quiet;
   try {
     await def.fn({ el, params, name });
   } catch (e) {
@@ -360,7 +372,7 @@ async function route(opt) {
     if (quiet) { el.remove(); return; }
     el.innerHTML = `${header(def.title || '오류', def.code || 'ERROR')}<div class="empty">${esc(e.message || e)}<br><br><button class="btn sm" onclick="route()">다시 시도</button></div>`;
     if (e.code === 'NO_AGENT') { LS.del('agent'); S.agent = null; go('login'); }
-  } finally { if (seq === routeSeq) SWR.entering = false; }
+  } finally { if (seq === routeSeq) SWR.entering = false; SWR.bg = false; }
   clearTimeout(ovT);
   if (seq !== routeSeq) { if (quiet) el.remove(); return; }
   if (quiet) {
@@ -372,8 +384,9 @@ async function route(opt) {
     await sleep(Math.max(0, 350 - (Date.now() - shownAt)));
     ov.style.opacity = '0'; el.classList.add('scr'); setTimeout(() => ov.remove(), 300);
   } else el.classList.add('scr');
+  if (S.afterRoute) { const f = S.afterRoute; S.afterRoute = null; f(); }
   if (S.agent && !SWR.prefetched) { SWR.prefetched = true; prefetch(); }
-  if (S.agent && name === 'home' && !S.adminMode && !LS.get('guide1', false)) setTimeout(() => { if (currentName() === 'home' && !$('.modal')) showGuide(); }, 400);
+  if (S.agent && name === 'home' && !S.adminMode && !LS.get('guide:' + S.agent, false)) setTimeout(() => { if (currentName() === 'home' && !$('.modal')) showGuide(); }, 400);
 }
 function header(title, code, right = '') {
   return `<header class="hd"><button class="back" aria-label="뒤로" onclick="history.length>1?history.back():go('home')">${ICON.back}</button>
@@ -412,7 +425,7 @@ function showGuide() {
   let i = 0;
   const m = modal('<div data-g></div>', 'guide');
   m.dataset.locked = '1';
-  const done = () => { LS.set('guide1', true); m.close(); };
+  const done = () => { LS.set('guide:' + S.agent, true); m.close(); };
   const draw = () => {
     const [ic, t, b] = GUIDE[i];
     $('[data-g]', m).innerHTML = `<div class="col" style="gap:14px;align-items:center;text-align:center">

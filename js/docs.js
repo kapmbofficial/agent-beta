@@ -72,10 +72,10 @@ function officialDoc(doc) {
       break;
     case 'DW':
       T.dept = '복지과 · 도원경'; T.sub = '도원경 · 동화율 초기화'; T.accent = '#8A4A6A';
-      T.rows = [['발급 일시', esc(doc.일시표시)], ['요원', who(doc.행위 || doc.대상)], ['결제 카드', cardOf(c)]];
+      T.rows = [['발급 일시', esc(doc.일시표시)], ['요원', who(doc.행위 || doc.대상)], ['결제 카드', cardOf(c)]].concat(c.글자수 ? [['제출 로그', fmt(c.글자수) + '자 (공백 포함)']] : []);
       T.lines = [['동화율 초기화' + (c.무료사유 ? ` (${esc(c.무료사유)})` : ''), P(c.합계)]];
       T.totals = [['결제', `−${P(c.합계)}`, true]].concat(bal && !c.카드결제 ? [['잔여 포인트', bal]] : []);
-      T.body = '위 요원의 동화율을 0%로 초기화함. 공백 포함 500자 이내 로그는 밴드 도원경 게시글에 남길 것.';
+      T.body = '위 요원의 동화율을 0%로 초기화함. 제출한 로그는 밴드 도원경 게시글에 남길 것.';
       T.signer = '괴현상관리국 도원경 관리관';
       break;
     case 'LG': case 'LD': case 'BG': case 'GH': case 'JJ':
@@ -92,7 +92,7 @@ function officialDoc(doc) {
       T.rows = [['발급 일시', esc(doc.일시표시)], ['의뢰 요원', who(doc.대상)], ['수령 요원', '본인']];
       if (code === 'IM') {
         T.lines = [[`${esc(c.물건)} (${c.회차}회차)`, P(c.가격)]];
-        if (c.급행) T.lines.push(['급행', '+' + P(c.급행가격)]);
+        if (c.급행) T.lines.push(['빠른 완성 추가금', '+' + P(c.급행가격)]);
         if (c.요청문) T.extra = `<div class="small" style="background:#EFEBE1;padding:8px 10px;border-radius:4px">요청: ${esc(c.요청문)}</div>`;
       } else {
         const grp = {}; (c.품목 || []).forEach((x) => { const k = x.이름 + '|' + x.가격; grp[k] = grp[k] || { ...x, n: 0 }; grp[k].n++; });
@@ -217,7 +217,7 @@ function mealTicket(doc) {
   const autos = (doc.줄 || []).slice(1).filter((l) => l.증감);
   const eff = (c.효과목록 || []).map((e) => {
     const a = autos.find((x) => x.내용 && x.내용.효과 === e.이름);
-    return `<span style="font-size:12px;font-weight:700;text-align:right">${esc(e.이름.replace('[꽝] ', ''))}${a ? ` <span class="mono" style="color:#2F6B45">+${a.증감}P</span>` : ''}</span>`;
+    return `<div class="col" style="gap:2px;background:#F1EEE6;border-radius:6px;padding:6px 8px"><span style="font-size:12.5px;font-weight:700">${e.종류 === '꽝' || e.이름.startsWith('[꽝]') ? '<span style="color:#8A8E92">[꽝]</span> ' : ''}${esc(e.이름.replace('[꽝] ', ''))}${a ? ` <span class="mono" style="color:#2F6B45">+${a.증감}P</span>` : ''}</span>${e.내용 ? `<span style="font-size:11px;color:#4A4E52;line-height:1.5">${esc(e.내용)}</span>` : ''}</div>`;
   }).join('');
   return `<article class="tk" aria-label="구내식당 식권">${cancelStamp(doc)}
     <div class="tail"><span class="mono" style="font-size:9px;color:#6B6F73;writing-mode:vertical-rl;letter-spacing:.1em">No. ${esc(doc.발급번호)}</span><span style="width:22px;height:22px;border-radius:50%;border:1.5px dashed #C9C4B8;background:#DCE7E2;box-shadow:inset 0 1px 3px rgba(0,0,0,.35)"></span></div>
@@ -226,7 +226,7 @@ function mealTicket(doc) {
       <span class="serif" style="font-size:14px;font-weight:700">${c.특식 ? '[특이한] 토요일 특식' : '오늘의 식사'}</span>
       <div class="col" style="gap:2px"><span class="kv"><span>일시</span><span>${esc(dotTime(doc))}</span></span><span class="kv"><span>요원</span><span>${esc(doc.행위 ? doc.행위.이름 : '')} 요원</span></span>
         <span class="kv"><span>결제</span><span>${fmt(c.식권가격)}P${c.카드결제 ? ' · ' + cardOf(c) : ''}${c.무료사유 ? ' · ' + esc(c.무료사유) : ''}</span></span></div>
-      <div style="border-top:1px dashed #C9C4B8;padding-top:8px;display:flex;justify-content:space-between;align-items:baseline;gap:8px"><span style="font-size:11px;color:#5F6368;white-space:nowrap">식후 효과</span><span class="col" style="gap:2px;align-items:flex-end">${eff}</span></div>
+      <div style="border-top:1px dashed #C9C4B8;padding-top:8px;display:flex;flex-direction:column;gap:5px"><span style="font-size:11px;color:#5F6368">식후 효과</span>${eff}</div>
       ${c.스탬프 ? `<span class="tiny" style="color:#2F5D57">특별 스탬프 +${c.스탬프}</span>` : ''}
       <span style="font-size:10px;color:#8A8E92">당일 1회 · 남기지 말고 드세요</span>
       <svg width="46" height="46" viewBox="0 0 84 84" style="position:absolute;right:64px;top:10px;transform:rotate(-8deg);opacity:.85;mix-blend-mode:multiply"><circle cx="42" cy="42" r="36" fill="none" stroke="#C8453A" stroke-width="5"/><text x="42" y="56" text-anchor="middle" font-family="Noto Serif KR, serif" font-weight="900" font-size="38" fill="#C8453A">食</text></svg>
@@ -239,7 +239,7 @@ function ladderBoardImage(b) {
     <h1 class="serif" style="margin:0;font-size:22px">사다리 ${b.판번호}번 판 결과</h1><span class="small" style="color:#6B5A44">${esc(b.끝난일시 || '')}</span></div>${sealSvg('#8A3A1E', 56)}</div>
     ${ladderSvg(b, true)}
     <div class="col" style="gap:6px">${(b.결과 || []).filter((x) => x.요원).sort((a, c) => c.금액 - a.금액).map((x) => {
-      const m = member(x.요원); return `<div class="between" style="font-size:14px;border-bottom:1px dashed #CBBE9F;padding-bottom:4px"><span>${x.칸}칸 · <b>${esc(m ? m.이름 : '')}</b></span><span><b class="serif">${esc(x.신수)}</b> <span class="mono">+${fmt(x.금액)}P</span></span></div>`;
+      const m = member(x.요원); return `<div class="between" style="font-size:14px;border-bottom:1px dashed #CBBE9F;padding-bottom:4px"><span>${esc(beastOf(b, x.칸))} · <b>${esc(m ? m.이름 : '')}</b></span><span class="mono">+${fmt(x.금액)}P</span></div>`;
     }).join('')}</div>
     <span class="mono tiny" style="text-align:center;color:#6B5A44">밴드 사다리 게시글에 올려 주세요</span></article>`;
 }
@@ -253,7 +253,7 @@ function ladderSvg(b, done, highlight) {
   let s = `<svg viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg" font-family="Noto Sans KR, sans-serif">`;
   xs.forEach((x, i) => {
     const sl = (b.칸 || [])[i] || {}; const nm = sl.요원 ? sl.요원.이름 : '';
-    s += `<text x="${x}" y="16" text-anchor="middle" font-size="10" fill="#6B5A44">${i + 1}칸</text><text x="${x}" y="32" text-anchor="middle" font-size="11" font-weight="700" fill="#2A2218">${esc(nm.split(' ')[0] || '·')}</text>`;
+    s += `<text x="${x}" y="16" text-anchor="middle" font-size="10.5" font-weight="700" fill="#6B4A2A">${esc(beastOf(b, i + 1))}</text><text x="${x}" y="32" text-anchor="middle" font-size="11" font-weight="700" fill="#2A2218">${esc(nm.split(' ')[0] || '·')}</text>`;
     s += `<line x1="${x}" y1="${top}" x2="${x}" y2="${bot}" stroke="#8B7355" stroke-width="3" stroke-linecap="round"/>`;
   });
   if (done) lines.forEach(([r, g]) => { s += `<line x1="${xs[g]}" y1="${yOf(r)}" x2="${xs[g + 1]}" y2="${yOf(r)}" stroke="#8B7355" stroke-width="3" stroke-linecap="round"/>`; });
@@ -269,7 +269,7 @@ function ladderSvg(b, done, highlight) {
     s += `<path d="${d}" fill="none" stroke="#C0392B" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round" class="ladpath"/>`;
   }
   (b.신수 || []).forEach((p, i) => {
-    s += `<rect x="${xs[i] - 29}" y="${bot + 6}" width="58" height="36" rx="6" fill="${p.신수 === '구미호' ? '#7A1F1A' : '#3A2E22'}"/><text x="${xs[i]}" y="${bot + 21}" text-anchor="middle" font-size="11" font-weight="700" fill="#F4EEDD">${esc(p.신수)}</text><text x="${xs[i]}" y="${bot + 36}" text-anchor="middle" font-size="10" fill="#E9CD86">${fmt(p.금액)}P</text>`;
+    s += `<rect x="${xs[i] - 29}" y="${bot + 6}" width="58" height="30" rx="6" fill="#3A2E22"/><text x="${xs[i]}" y="${bot + 26}" text-anchor="middle" font-size="13" font-weight="700" fill="#F4EEDD">${fmt(p.금액)}P</text>`;
   });
   return s.replace(`viewBox="0 0 ${W} ${H}"`, `viewBox="0 0 ${W} ${H + 30}"`) + '</svg>';
 }
@@ -279,10 +279,10 @@ function recruitImage(b) {
   return `<article class="board-img" style="border-top-color:#7A1F1A"><span class="mono" style="font-size:10px;letter-spacing:.12em;color:#6B5A44">K.A.P.M.B. / 복지과 · 사다리 모집 공고</span>
     <h1 class="serif" style="margin:0;font-size:26px">사다리 ${b.판번호}번 판</h1>
     <div class="small">연 요원: <b>${esc(label(b.연요원))}</b></div>
-    <div class="row" style="gap:6px">${(b.칸 || []).map((s) => `<span style="flex:1;text-align:center;border:1.5px ${s.요원 ? 'solid #6B4A2A' : 'dashed #B8A27A'};border-radius:8px;padding:8px 2px;font-size:11px">${s.칸}칸<br><b>${s.요원 ? esc(s.요원.이름.split(' ')[0]) : '빈 칸'}</b></span>`).join('')}</div>
+    <div class="row" style="gap:6px">${(b.칸 || []).map((s) => `<span style="flex:1;text-align:center;border:1.5px ${s.요원 ? 'solid #6B4A2A' : 'dashed #B8A27A'};border-radius:8px;padding:8px 2px;font-size:11px">${esc(beastOf(b, s.칸))}<br><b>${s.요원 ? esc(s.요원.이름.split(' ')[0]) : '빈 칸'}</b></span>`).join('')}</div>
     <div class="serif" style="font-size:18px;text-align:center">남은 칸 <b>${left}</b> · 5명이 모이면 자동 시작</div>
     <div class="mono tiny" style="text-align:center;word-break:break-all;color:#4A3A2A">${esc(b.링크 || '')}</div>
-    <span class="tiny" style="text-align:center;color:#6B5A44">링크를 눌러 빈 칸을 고르세요 · 자정까지 안 차면 참가비 환불</span></article>`;
+    <span class="tiny" style="text-align:center;color:#6B5A44">링크를 눌러 빈 신수를 고르세요 · 자정까지 안 차면 참가비 환불</span></article>`;
 }
 /** 소지품 목록 이미지 (기록 없음, 발급번호 없음) */
 function itemsImage(text) {
