@@ -67,9 +67,9 @@ function officialDoc(doc) {
       T.dept = '복지과 · 사다리'; T.sub = `사다리 타기 · ${c.판번호}번 판`;
       if (c.환불) { T.lines = [['사유', esc(c.사유 || '환불')], ['칸', c.칸 + '칸']]; T.totals = totalRows('환불'); }
       else if (c.종류 === '결과') {
-        T.extra = `<div class="row" style="gap:12px"><span class="serif" style="font-size:30px;font-weight:900">${esc(c.신수)}</span><span class="mono" style="font-size:20px">+${P(c.금액)}</span></div>
+        T.extra = `<div class="row" style="gap:12px"><span class="serif" style="font-size:30px;font-weight:900">${esc(beastOf(null, c.칸))}</span><span class="mono" style="font-size:20px">+${P(c.금액)}</span></div>
           <div class="tiny sub">같은 판: ${esc((c.참가자 || []).join(', '))}</div>`;
-        T.lines = [['내 칸', `${c.칸}칸 → ${c.도착}번 길`], ['상금', '+' + P(c.금액)], ['낸 참가비', c.참가비 ? '−' + P(c.참가비) : '0P (무료)']];
+        T.lines = [['고른 신수', `${esc(beastOf(null, c.칸))} → ${c.도착}번째 칸`], ['상금', '+' + P(c.금액)], ['낸 참가비', c.참가비 ? '−' + P(c.참가비) : '0P (무료)']];
         T.totals = [['이번 판 순변동', `<span class="${c.순변동 < 0 ? 'minus' : 'plus'}">${sgn(c.순변동)}P</span>`, true]].concat(bal ? [['잔여 포인트', bal]] : []);
       } else { T.lines = [['칸', c.칸 + '칸'], ['참가비' + (c.무료사유 ? ` (${esc(c.무료사유)})` : ''), c.참가비 ? '−' + P(c.참가비) : '0P']]; T.totals = totalRows('참가비'); T.body = '5명이 모이면 자동으로 시작됨. 자정까지 모이지 않으면 참가비를 돌려줌.'; }
       break;
@@ -156,7 +156,7 @@ function officialDoc(doc) {
     ${T.body ? `<p class="body">${T.body}</p>` : ''}
     <div class="sign"><span class="mono" style="font-size:11px;color:#5F6368">${kdate(doc.일시)}</span>
       <div class="signrow"><b>${esc(T.signer)}</b>${sealSvg()}</div>
-      <span class="chk">진위 확인: 앱 › 서류 조회 · ${esc(doc.발급번호)}</span></div></article>`;
+      <span class="chk">진위 확인: 앱 › 서류함 · ${esc(doc.발급번호)}</span></div></article>`;
 }
 const CODES_TITLE = { HW: '해월당 확인증', GJ: '귀전 던지기 확인증', SD: '사다리 확인증', DW: '동화율 초기화 확인증', LG: '글 보상 확인증', LD: '글 보상 확인증', BG: '글 보상 확인증', GH: '글 보상 확인증', JJ: '글 보상 확인증', YD: '양도 확인서', WK: '지급 확인서', ST: '지급 확인서', OP: '지급 확인서', CO: '이월 확인서', GF: '선물 확인서', IU: '아이템 사용 확인서', SN: '간식 확인증', CX: '취소 확인서' };
 const CODES_KO = { HW: '해월당', GJ: '귀전 던지기', SD: '사다리 타기', CF: '카페 일상', BM: '모던 BAR 백일몽', SK: '구내식당', DW: '도원경', LG: '로그(글)', LD: '로그(그림)', BG: '보고서', GH: '시민 구호', JJ: '현장 잔재', GM: '귀물공작소', IY: '반려 괴이 입양소', IM: '이매특별의뢰', YD: '멤버 간 양도', WK: '주간 포인트', ST: '시작 포인트', OP: '운영진 지급', GF: '운영진 선물', IU: '아이템 사용', SN: '특별 간식', CO: '이월', CX: '취소' };
@@ -190,7 +190,7 @@ function cafeReceipt(doc) {
     <div style="height:34px;margin:2px 6px 0;background:repeating-linear-gradient(90deg,#23201C 0 2px,transparent 2px 4px,#23201C 4px 5px,transparent 5px 8px,#23201C 8px 11px,transparent 11px 12px,#23201C 12px 13px,transparent 13px 16px)"></div>
     <span style="text-align:center;font-size:10px;letter-spacing:.3em;color:#6E675C;margin-top:-6px">${esc(doc.발급번호.replace(/-/g, ' '))}</span>
     <footer style="display:flex;flex-direction:column;align-items:center;gap:4px;padding-top:4px"><span style="font-size:9px;letter-spacing:.5em;color:#B8B0A2">·········</span>
-      <span class="serif" style="font-size:14px">홀린 듯, 또 오시게.</span><span class="ks" style="font-size:9.5px;color:#8A8276">진위 확인: 앱 › 서류 조회</span></footer>
+      <span class="serif" style="font-size:14px">홀린 듯, 또 오시게.</span><span class="ks" style="font-size:9.5px;color:#8A8276">진위 확인: 앱 › 서류함</span></footer>
   </article><div class="rc-edge"></div></div>`;
 }
 
@@ -211,7 +211,7 @@ function barTab(doc) {
       <svg width="118" height="40" viewBox="0 0 118 40"><defs><linearGradient id="foil${++_sealN}" x1="0" x2="1"><stop offset="0" stop-color="#8C6A2C"/><stop offset=".5" stop-color="#F1D58C"/><stop offset="1" stop-color="#9A7631"/></linearGradient></defs>
       <rect x="1.5" y="1.5" width="115" height="37" fill="none" stroke="url(#foil${_sealN})" stroke-width="1.6"/><rect x="5" y="5" width="108" height="30" fill="none" stroke="url(#foil${_sealN})" stroke-width=".6"/>
       <text x="59" y="27" text-anchor="middle" font-family="Noto Serif KR, serif" font-weight="700" font-size="17" letter-spacing="7" fill="url(#foil${_sealN})">白日夢</text></svg></div>
-    <footer style="text-align:center;font-family:var(--serif);font-size:13px;border-top:1px solid #3A2A36;padding-top:10px">깨고 싶지 않은 꿈이었다면, 또 오세요.<br><span style="font-family:var(--sans);font-size:9.5px;color:#8E8090">진위 확인: 앱 › 서류 조회</span></footer>
+    <footer style="text-align:center;font-family:var(--serif);font-size:13px;border-top:1px solid #3A2A36;padding-top:10px">깨고 싶지 않은 꿈이었다면, 또 오세요.<br><span style="font-family:var(--sans);font-size:9.5px;color:#8E8090">진위 확인: 앱 › 서류함</span></footer>
   </div></article>`;
 }
 

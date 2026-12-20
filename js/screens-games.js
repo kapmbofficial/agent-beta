@@ -130,18 +130,21 @@ screen('gwijeon', { title: '귀전 던지기', noQuiet: true, enter: '귀전함 
   };
   // 던지는 모션은 한 번, 결과는 탕·탕·탕 바로바로
   const slotRow = (seqUsed, res) => seqUsed.map((f, i) => `<span class="seqslot ${f === '앞' ? 'f' : 'b'} ${res && i < res.length ? (res[i] === f ? 'ok' : 'ng') : ''}">${f}</span>`).join('');
-  const tossStart = (seqUsed) => {
+  // pre = 같은 판에서 앞서 던진 결과 {seq, res} — 이어 던질 때도 판이 끝날 때까지 화면에 남김
+  const tossStart = (seqUsed, pre) => {
     const box = $('[data-coins]', el);
-    box.innerHTML = `<div class="col" style="align-items:center"><div class="col" style="align-items:center">${coinHTML('앞', 'toss')}<div class="coinshadow toss"></div></div><div class="row" style="gap:6px;margin-top:12px">${slotRow(seqUsed)}</div></div>`;
+    const ps = pre ? pre.seq : [], pr = pre ? pre.res : [];
+    box.innerHTML = `<div class="col" style="align-items:center"><div class="col" style="align-items:center">${coinHTML('앞', 'toss')}<div class="coinshadow toss"></div></div><div class="row" style="gap:6px;margin-top:12px;flex-wrap:wrap;justify-content:center">${slotRow(ps, pr)}${slotRow(seqUsed)}</div></div>`;
     return Date.now();
   };
-  const reveal = async (t0, seqUsed, results) => {
+  const reveal = async (t0, seqUsed, results, pre) => {
     await sleep(Math.max(0, (reduced() ? 0 : 1300) - (Date.now() - t0)));
     const box = $('[data-coins]', el);
+    const ps = pre ? pre.seq : [], pr = pre ? pre.res : [];
     for (let i = 1; i <= results.length; i++) {
       const ok = results[i - 1] === seqUsed[i - 1];
-      box.innerHTML = `<div class="col" style="align-items:center"><div class="row" style="gap:8px;justify-content:center;flex-wrap:wrap">${results.slice(0, i).map((f) => `<div style="transform:scale(.62);margin:-18px -14px">${coinHTML(f)}</div>`).join('')}</div>
-        <div class="row" style="gap:6px;margin-top:10px">${slotRow(seqUsed, results.slice(0, i))}</div><b style="margin-top:8px;color:${ok ? '#9FD3A8' : '#F0A49A'}">${ok ? (i === results.length && results.length === seqUsed.length ? '모두 맞힘' : '맞힘') : '틀림'}</b></div>`;
+      box.innerHTML = `<div class="col" style="align-items:center"><div class="row" style="gap:8px;justify-content:center;flex-wrap:wrap">${pr.concat(results.slice(0, i)).map((f) => `<div style="transform:scale(.62);margin:-18px -14px">${coinHTML(f)}</div>`).join('')}</div>
+        <div class="row" style="gap:6px;margin-top:10px;flex-wrap:wrap;justify-content:center">${slotRow(ps, pr)}${slotRow(seqUsed, results.slice(0, i))}</div><b style="margin-top:8px;color:${ok ? '#9FD3A8' : '#F0A49A'}">${ok ? (i === results.length && results.length === seqUsed.length ? '모두 맞힘' : '맞힘') : '틀림'}</b></div>`;
       await sleep(reduced() ? 0 : 280);
     }
     await sleep(reduced() ? 0 : 500);
@@ -152,7 +155,7 @@ screen('gwijeon', { title: '귀전 던지기', noQuiet: true, enter: '귀전함 
     const okN = results.filter((f, i) => f === seqUsed[i]).length;
     const allOk = okN === results.length && results.length === seqUsed.length;
     return `<div class="col" style="align-items:center"><div class="row" style="gap:8px;justify-content:center;flex-wrap:wrap">${results.map((f) => `<div style="transform:scale(.62);margin:-18px -14px">${coinHTML(f)}</div>`).join('')}</div>
-      <div class="row" style="gap:6px;margin-top:10px">${slotRow(seqUsed, results)}</div><b style="margin-top:8px;color:${allOk ? '#9FD3A8' : '#F0A49A'}">${allOk ? '모두 맞힘' : '틀림'}</b></div>`;
+      <div class="row" style="gap:6px;margin-top:10px;flex-wrap:wrap;justify-content:center">${slotRow(seqUsed, results)}</div><b style="margin-top:8px;color:${allOk ? '#9FD3A8' : '#F0A49A'}">${allOk ? '모두 맞힘' : '틀림'}</b></div>`;
   };
   // 끝났을 때 멘트: 3~5회 성공은 단계별(중길·대길·천운)
   const endMsg = (succN, failed) => {
@@ -171,7 +174,8 @@ screen('gwijeon', { title: '귀전 던지기', noQuiet: true, enter: '귀전함 
       draw(okN === used.length ? `${used.length}개 모두 맞혔어요!` : `${used.length}개 중 ${okN}개 맞힘`);
       return;
     }
-    const t0 = tossStart(used); // 누르자마자 던지는 모션
+    const pre = game && last ? last : null; // 같은 판에서 앞서 던진 결과
+    const t0 = tossStart(used, pre); // 누르자마자 던지는 모션
     try {
       if (!game) {
         const st = await post('gwijeon.start', { 받는요원: recv.번호, 던지는요원: S.agent }, { quiet: true });
@@ -179,8 +183,8 @@ screen('gwijeon', { title: '귀전 던지기', noQuiet: true, enter: '귀전함 
         if (st.이어하기) { toast('진행 중인 판이 있어 이어서 던집니다.'); seq = []; draw(); return; }
       }
       const r = await post('gwijeon.throw', { 판ID: game.판ID, 순서: used, 요원번호: S.agent }, { quiet: true });
-      await reveal(t0, used, r.결과); seq = [];
-      last = { seq: used, res: r.결과 };
+      await reveal(t0, used, r.결과, pre); seq = [];
+      last = pre ? { seq: pre.seq.concat(used), res: pre.res.concat(r.결과) } : { seq: used, res: r.결과 };
       game = r.판;
       if (r.끝) { game.끝 = true; lastDoc = r.doc || null; draw(endMsg(r.판.성공, r.실패)); refreshMe(); }
       else if (r.실패) draw('틀렸습니다!');
@@ -239,7 +243,7 @@ async function ladderBoard(el, no) {
   const myRes = done && (b.결과 || []).find((x) => x.요원 === String(S.agent));
   el.innerHTML = `${header(`사다리 ${b.판번호}번 판`, 'WELFARE / LADDER')}
     ${b.상태 === '해산' ? `<div class="status"><span class="lamp off"></span><span>${esc(b.해산사유 || '해산된 판')} · 참가비를 돌려드렸어요</span></div>` : ''}
-    ${done ? `<div class="status"><span class="lamp" style="background:#C0392B"></span><span>끝난 판입니다${myRes ? ` · 내 결과 <b>${esc(myRes.신수)} +${P(myRes.금액)}</b>` : ''}</span></div>` : ''}
+    ${done ? `<div class="status"><span class="lamp" style="background:#C0392B"></span><span>끝난 판입니다${myRes ? ` · 내 결과 <b>${esc(beastOf(b, myRes.칸))} +${P(myRes.금액)}</b>` : ''}</span></div>` : ''}
     <div class="split"><div><section class="panel" style="background:#F4EEDD;border-color:#CBBE9F">
       <div class="row" style="gap:6px;margin-bottom:10px">${b.칸.map((s) => {
         const me2 = s.요원 && s.요원.번호 === String(S.agent);

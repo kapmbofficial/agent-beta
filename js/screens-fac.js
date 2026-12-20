@@ -84,19 +84,31 @@ screen('cafe', { title: '카페 [일상]', enter: '카페 [일상] 문을 여는
     const lines = vip ? [{ 이름: `VIP · 사장님, 여기서부터 저기까지! (${vip}종)`, 수량: 1, 가격: cat.VIP[vip] }] : cart;
     const sum = lines.reduce((a, x) => a + x.가격 * x.수량, 0);
     const m = modal(`<h3>주문서</h3><div class="list" style="margin-bottom:10px">${lines.map((x) => `<div class="li"><span class="grow">${esc(x.이름)}${x.맛 ? ` · ${esc(x.맛)}` : ''} × ${x.수량}</span><span class="mono">${P(x.가격 * x.수량)}</span></div>`).join('')}</div>
-      <div class="between" style="font-weight:700;margin:6px 2px 12px"><span>합계</span><span class="mono" style="font-size:18px">${cat.무료기간 ? `<s class="sub">${P(sum)}</s> 0P` : P(sum)}</span></div>
+      <div class="between" style="font-weight:700;margin:6px 2px 12px"><span>합계</span><span class="mono" style="font-size:18px" data-total>${cat.무료기간 ? `<s class="sub">${P(sum)}</s> 0P` : P(sum)}</span></div>
       ${cat.무료기간 ? `<div class="ev-band" style="margin:0 0 10px">${esc(cat.무료기간)} · 무료</div>` : ''}
       <div data-card></div><div style="height:10px"></div>${cat.무료기간 ? '' : couponSelect(cat.쿠폰)}
       <div class="acts"><button class="btn ghost" data-x>더 고르기</button><button class="btn" data-pay>결제</button></div>`);
     const cp = cardPicker($('[data-card]', m), null, 'CF');
+    /* 쿠폰 적용 뒤 금액 (서버와 같은 규칙: 디저트 배 = 가장 비싼 1개 무료, 후식까지 완벽했다 = 전액 무료) */
+    const pay = () => {
+      const id = $('[data-coupon]', m) ? $('[data-coupon]', m).value : '';
+      const c = id && (cat.쿠폰 || []).find((x) => x.소지품ID === id);
+      if (!c) return sum;
+      if (c.대상 === 'FACILITY_FREE') return 0;
+      if (c.대상 === 'CAFE_ONE' && !vip) return Math.max(0, sum - Math.max(0, ...lines.map((x) => Number(x.가격) || 0)));
+      return sum;
+    };
+    const showTotal = () => { const t = $('[data-total]', m); const n = pay(); if (t && !cat.무료기간) t.innerHTML = n === sum ? P(sum) : `<s class="sub">${P(sum)}</s> ${P(n)}`; };
+    if ($('[data-coupon]', m)) $('[data-coupon]', m).onchange = showTotal;
     $('[data-x]', m).onclick = () => m.close();
     $('[data-pay]', m).onclick = async () => {
       const coupon = $('[data-coupon]', m) ? $('[data-coupon]', m).value : '';
+      const due = pay();
       if (!vip && !cat.무료기간 && !coupon && sum >= cat.큰주문기준) {
         const ok = await confirmBox({ title: '혈당 스파이크 주의!', body: `요원님, 이 금액이 맞나 확인해주세요!<br><b>${count()}개 · ${P(sum)}</b>`, ok: '네, 결제할게요', cancel: '다시 볼게요' });
         if (!ok) return;
       }
-      const ok2 = await confirmBox({ title: `${cat.무료기간 ? '무료로 주문합니다' : P(sum) + '를 사용합니다'}`, body: `결제 카드: <b>${esc(cp.label())}</b>`, ok: '결제' });
+      const ok2 = await confirmBox({ title: `${cat.무료기간 || !due ? '무료로 주문합니다' : P(due) + '를 사용합니다'}`, body: `결제 카드: <b>${esc(cp.label())}</b>${due !== sum && !cat.무료기간 ? `<br><span class="small sub">쿠폰 적용 전 ${P(sum)}</span>` : ''}`, ok: '결제' });
       if (!ok2) return;
       try {
         const body = { 주문요원: S.agent, 카드주인: cp.get(), 쿠폰ID: coupon || undefined };
@@ -155,12 +167,15 @@ screen('bar', { title: '모던 BAR 백일몽', enter: '백일몽 문을 여는 �
     const pickedItems = cat.품목.filter((x) => picked.has(x.품목ID));
     const sum = [...new Set(pickedItems.map((x) => x.분류))].reduce((a, g) => a + priceOf(g), 0);
     {
-      const m = modal(`<h3>${vip ? 'VIP · 여기서부터 저기까지' : '오늘 밤 계산'}</h3><div class="between" style="font-weight:700;margin-bottom:12px"><span>이용 금액</span><span class="mono" style="font-size:18px">${cat.무료기간 ? `<s class="sub">${P(sum)}</s> 0P` : P(sum)}</span></div>
+      const m = modal(`<h3>${vip ? 'VIP · 여기서부터 저기까지' : '오늘 밤 계산'}</h3><div class="between" style="font-weight:700;margin-bottom:12px"><span>이용 금액</span><span class="mono" style="font-size:18px" data-total>${cat.무료기간 ? `<s class="sub">${P(sum)}</s> 0P` : P(sum)}</span></div>
         <div data-card></div><div style="height:10px"></div>${cat.무료기간 ? '' : couponSelect(cat.쿠폰)}<div class="acts"><button class="btn ghost" data-x>더 고르기</button><button class="btn gold" data-ok>결제</button></div>`);
       const cp = cardPicker($('[data-card]', m), null, 'BM');
+      const pay = () => { const id = ($('[data-coupon]', m) || {}).value; const c = id && (cat.쿠폰 || []).find((x) => x.소지품ID === id); return c && c.대상 === 'FACILITY_FREE' ? 0 : sum; };
+      if ($('[data-coupon]', m)) $('[data-coupon]', m).onchange = () => { const n = pay(); if (!cat.무료기간) $('[data-total]', m).innerHTML = n === sum ? P(sum) : `<s class="sub">${P(sum)}</s> ${P(n)}`; };
       $('[data-x]', m).onclick = () => m.close();
       $('[data-ok]', m).onclick = async () => {
-        if (!(await confirmBox({ title: cat.무료기간 ? '무료로 계산합니다' : `${P(sum)}를 사용합니다`, body: `결제 카드: <b>${esc(cp.label())}</b>`, ok: '결제' }))) return;
+        const due = pay();
+        if (!(await confirmBox({ title: cat.무료기간 || !due ? '무료로 계산합니다' : `${P(due)}를 사용합니다`, body: `결제 카드: <b>${esc(cp.label())}</b>`, ok: '결제' }))) return;
         const menu = []; picked.forEach((n, id) => { for (let i = 0; i < n; i++) menu.push(id); });
         try { const r = await post('bar.order', { 주문요원: S.agent, 카드주인: cp.get(), 메뉴: menu, VIP: !!vip, 쿠폰ID: ($('[data-coupon]', m) || {}).value || undefined }); m.close(); refreshMe(); openDoc(r.doc, { onClose: () => route() }); }
         catch (e) { fail(e); if (e.code === 'BAR_DONE') { m.close(); route(); } }
@@ -229,7 +244,8 @@ screen('dowon', { title: '도원경', enter: '도원경 길을 여는 중…', c
   ta.addEventListener('input', upd);
   pay.onclick = async () => {
     const n = [...ta.value].length;
-    if (!(await confirmBox({ title: freeEv ? '무료로 신청합니다' : `${P(price)}를 사용합니다`, body: `로그 ${fmt(n)}자 · 내 카드로 결제`, ok: '신청' }))) return;
+    const useC = !!($('[data-coupon]', el) || {}).value;
+    if (!(await confirmBox({ title: freeEv || useC ? '무료로 신청합니다' : `${P(price)}를 사용합니다`, body: `로그 ${fmt(n)}자 · 내 카드로 결제${useC ? ' · 쿠폰 사용' : ''}`, ok: '신청' }))) return;
     try { const r = await post('dowon.pay', { 주문요원: S.agent, 글자수: n, 쿠폰ID: ($('[data-coupon]', el) || {}).value || undefined }); ta.value = ''; upd(); refreshMe(); openDoc(r.doc); } catch (e) { fail(e); }
   };
 });
