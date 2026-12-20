@@ -62,11 +62,11 @@ screen('gongjakso', { title: '귀물공작소', enter: '공작소 문을 여는 
     el.innerHTML = `${header('귀물공작소', 'SUPPLY / WORKSHOP')}
       <section class="dark" style="background:#3A2E22;color:#F1E6D2"><p class="lead">현장에서 쓸 귀물을 조달합니다.</p><span class="small" style="color:#D8C8A8">한 번에 한 개씩 · 구매하면 구매 의뢰서와 함께 소지품에 들어갑니다. 효과는 밴드 RP에서.</span></section>
       <div class="chips" style="padding:12px 16px 0">${cats.map((c) => `<button class="chip ${c === tab ? 'on' : ''}" data-t="${esc(c)}">${esc(c)}</button>`).join('')}</div>
-      <div style="padding:10px 16px"><div class="list">${cat.품목.filter((x) => x.분류 === tab).map((it) => `<div class="li"><div class="grow col" style="gap:2px"><span class="tt">${esc(it.이름)}</span>${it.설명 ? `<span class="ss">${esc(it.설명)}</span>` : ''}</div><b class="mono">${P(it.가격)}</b><button class="btn sm" data-buy="${esc(it.품목ID)}">구매</button></div>`).join('')}</div></div>`;
+      <div style="padding:10px 16px"><div class="list">${cat.품목.filter((x) => x.분류 === tab).map((it) => `<div class="li"><div class="grow col" style="gap:2px"><span class="tt">${esc(it.이름)}</span>${it.설명 ? `<span class="ss" style="display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden">${esc(it.설명)}</span>` : ''}</div><b class="mono">${P(it.가격)}</b><button class="btn sm" data-buy="${esc(it.품목ID)}">구매</button></div>`).join('')}</div></div>`;
     $$('[data-t]', el).forEach((b) => (b.onclick = () => { tab = b.dataset.t; draw(); }));
     $$('[data-buy]', el).forEach((b) => (b.onclick = () => {
       const it = cat.품목.find((x) => x.품목ID === b.dataset.buy);
-      const m = modal(`<h3>${esc(it.이름)}</h3><div class="between" style="margin-bottom:10px"><span class="sub">가격</span><b class="mono">${P(it.가격)}</b></div>${couponSelect(cat.쿠폰)}<span class="tiny sub">상점은 내 카드로만 결제합니다.</span>
+      const m = modal(`<h3>${esc(it.이름)}</h3>${it.설명 ? `<p class="small" style="white-space:pre-line;line-height:1.7;margin:0 0 12px;max-height:45vh;overflow:auto">${esc(it.설명)}</p>` : ''}<div class="between" style="margin-bottom:10px"><span class="sub">가격</span><b class="mono">${P(it.가격)}</b></div>${couponSelect(cat.쿠폰)}<span class="tiny sub">상점은 내 카드로만 결제합니다.</span>
         <div class="acts"><button class="btn ghost" data-x>취소</button><button class="btn" data-ok>구매</button></div>`);
       $('[data-x]', m).onclick = () => m.close();
       $('[data-ok]', m).onclick = async () => {
