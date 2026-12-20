@@ -122,8 +122,9 @@ screen('bar', { title: '모던 BAR 백일몽', enter: '백일몽 문을 여는 �
     return;
   }
   const cat = await get('catalog', { 상점: '바', 요원번호: S.agent });
-  const tabs = cat.구분가격.map((x) => x.구분);
+  const tabs = cat.구분가격.map((x) => x.구분).concat(['VIP']);
   let tab = tabs[0]; const picked = new Map(); // 품목ID → 잔 수
+  const vipPrice = () => cat.구분가격.reduce((a, x) => a + x.가격, 0);
   const priceOf = (g) => (cat.구분가격.find((x) => x.구분 === g) || {}).가격 || 0;
   const cups = () => [...picked.values()].reduce((a, n) => a + n, 0);
   const draw = () => {
@@ -134,16 +135,27 @@ screen('bar', { title: '모던 BAR 백일몽', enter: '백일몽 문을 여는 �
     el.innerHTML = `${header('모던 BAR 백일몽', 'WELFARE / BAR')}${evBand('BM')}
       <section class="dark" style="background:#1B1420;color:#EDE3D0;border:1px solid #3A2A36"><div class="between"><span class="mono tiny" style="letter-spacing:.3em;color:#C9A55B">MODERN BAR · 白日夢</span><span class="mono tiny" style="color:#B5A8B2">${clock().time}</span></div>
         <p class="lead">깨고 싶지 않은 꿈 같은 밤, 한 잔 하고 가시죠.</p>
-        <div class="row" style="align-items:flex-start;background:#251B26;border:1px solid #3A2A36;border-radius:10px;padding:10px 12px"><span class="teamdot" style="background:#C9A55B;margin-top:6px"></span><span class="small" style="color:#CDBFCB;line-height:1.6">처음 한 번만 결제하면, 오늘 밤은 자정까지 결제 없이 편하게 주문하실 수 있어요. 같은 구분은 여러 잔이어도 한 번만.</span></div></section>
-      <div class="chips" style="padding:12px 16px 0">${tabs.map((t) => `<button class="chip ${t === tab ? 'on' : ''}" data-tab="${esc(t)}">${esc(t)} · ${P(priceOf(t))}</button>`).join('')}</div>
-      <div style="padding:10px 16px 140px"><div class="list">${cat.품목.filter((x) => x.분류 === tab).map((it) => `<div class="li"><div class="grow col" style="gap:2px"><span class="tt">${esc(it.이름)}</span>${it.설명 ? `<span class="ss">${esc(it.설명)}</span>` : ''}</div>${qtyCtl(it.품목ID, picked.get(it.품목ID) || 0, true)}</div>`).join('')}</div>
+        <div class="row" style="align-items:flex-start;background:#251B26;border:1px solid #3A2A36;border-radius:10px;padding:10px 12px"><span class="teamdot" style="background:#C9A55B;margin-top:6px"></span><span class="small" style="color:#CDBFCB;line-height:1.6">오늘 처음 한 번만 계산하면 자정까지 더 내지 않고 마실 수 있어요.<br>값은 <b>종류마다 한 번</b>만 받아요. 예) 시그니처 2잔 + 기본 1잔 = 시그니처 1번 + 기본 1번 값</span></div></section>
+      <div class="chips" style="padding:12px 16px 0">${tabs.map((t) => `<button class="chip ${t === tab ? 'on' : ''}" data-tab="${esc(t)}">${t === 'VIP' ? 'VIP' : esc(t) + ' · ' + P(priceOf(t))}</button>`).join('')}</div>
+      <div style="padding:10px 16px 140px">${tab === 'VIP' ? `<div class="vipcard" style="background:#1B1420;border-color:#C9A55B;color:#EDE3D0"><span class="vipbadge">VIP</span><h2 class="serif" style="margin:0;font-size:21px;line-height:1.45">"사장님, 여기서부터 저기까지!"</h2>
+          <span class="small" style="color:#CDBFCB;line-height:1.6">메뉴판에 있는 모든 술을 한 잔씩, 한꺼번에 주문합니다.</span>
+          <div class="col" style="gap:6px;font-size:13px;border-top:1px solid #3A2A36;padding-top:10px">${cat.구분가격.map((g) => `<span class="between"><span>${esc(g.구분)}</span><span class="mono">${cat.품목.filter((x) => x.분류 === g.구분).length}종 · ${P(g.가격)}</span></span>`).join('')}</div>
+          <div class="between" style="align-items:baseline"><span class="small" style="color:#CDBFCB">${cat.품목.length}종</span><span class="mono" style="font-size:24px;color:#E9CD86">${cat.무료기간 ? '0P' : P(vipPrice())}</span></div>
+          <button class="btn full" style="min-height:52px;background:#C9A55B;color:#1B1420;font-size:15px" data-vip>VIP 주문하기</button></div>`
+        : `<div class="list">${cat.품목.filter((x) => x.분류 === tab).map((it) => `<div class="li"><div class="grow col" style="gap:2px"><span class="tt">${esc(it.이름)}</span>${it.설명 ? `<span class="ss">${esc(it.설명)}</span>` : ''}</div>${qtyCtl(it.품목ID, picked.get(it.품목ID) || 0, true)}</div>`).join('')}</div>`}
       ${groups.length ? `<div class="panel" style="margin:12px 0 0">${groups.map((g) => `<div class="between small" style="padding:3px 0"><span>${esc(g)} <span class="sub">(${pickedItems.filter((x) => x.분류 === g).map((x) => esc(x.이름) + (picked.get(x.품목ID) > 1 ? ' ×' + picked.get(x.품목ID) : '')).join(', ')})</span></span><span class="mono">${P(priceOf(g))}</span></div>`).join('')}</div>` : ''}</div>
       ${picked.size ? `<div class="cartbar" style="background:#1B1420;border:1px solid #C9A55B"><span>${cups()}잔 · <span class="mono" style="color:#E9CD86">${cat.무료기간 ? '0P' : P(sum)}</span></span><button class="btn gold sm" data-pay>결제</button></div>` : ''}`;
     $$('[data-tab]', el).forEach((b) => (b.onclick = () => { tab = b.dataset.tab; draw(); }));
     $$('[data-inc]', el).forEach((b) => (b.onclick = () => { const id = b.dataset.inc; picked.set(id, (picked.get(id) || 0) + 1); draw(); window.scrollTo(0, y); }));
     $$('[data-dec]', el).forEach((b) => (b.onclick = () => { const id = b.dataset.dec; const n = (picked.get(id) || 0) - 1; if (n <= 0) picked.delete(id); else picked.set(id, n); draw(); window.scrollTo(0, y); }));
-    const pb = $('[data-pay]', el); if (pb) pb.onclick = () => {
-      const m = modal(`<h3>오늘 밤 계산</h3><div class="between" style="font-weight:700;margin-bottom:12px"><span>이용 금액</span><span class="mono" style="font-size:18px">${cat.무료기간 ? `<s class="sub">${P(sum)}</s> 0P` : P(sum)}</span></div>
+    const vb = $('[data-vip]', el); if (vb) vb.onclick = () => { picked.clear(); cat.품목.forEach((x) => picked.set(x.품목ID, 1)); payModal(true); };
+    const pb = $('[data-pay]', el); if (pb) pb.onclick = () => payModal(false);
+  };
+  const payModal = (vip) => {
+    const pickedItems = cat.품목.filter((x) => picked.has(x.품목ID));
+    const sum = [...new Set(pickedItems.map((x) => x.분류))].reduce((a, g) => a + priceOf(g), 0);
+    {
+      const m = modal(`<h3>${vip ? 'VIP · 여기서부터 저기까지' : '오늘 밤 계산'}</h3><div class="between" style="font-weight:700;margin-bottom:12px"><span>이용 금액</span><span class="mono" style="font-size:18px">${cat.무료기간 ? `<s class="sub">${P(sum)}</s> 0P` : P(sum)}</span></div>
         <div data-card></div><div style="height:10px"></div>${cat.무료기간 ? '' : couponSelect(cat.쿠폰)}<div class="acts"><button class="btn ghost" data-x>더 고르기</button><button class="btn gold" data-ok>결제</button></div>`);
       const cp = cardPicker($('[data-card]', m));
       $('[data-x]', m).onclick = () => m.close();
@@ -153,7 +165,8 @@ screen('bar', { title: '모던 BAR 백일몽', enter: '백일몽 문을 여는 �
         try { const r = await post('bar.order', { 주문요원: S.agent, 카드주인: cp.get(), 메뉴: menu, 쿠폰ID: ($('[data-coupon]', m) || {}).value || undefined }); m.close(); refreshMe(); openDoc(r.doc, { onClose: () => route() }); }
         catch (e) { fail(e); if (e.code === 'BAR_DONE') { m.close(); route(); } }
       };
-    };
+      if (vip) { const x = $('[data-x]', m); x.onclick = () => { picked.clear(); m.close(); draw(); }; }
+    }
   };
   draw();
 });
@@ -210,14 +223,13 @@ screen('dowon', { title: '도원경', enter: '도원경 길을 여는 중…', c
     <div class="panel col"><b>도원경 로그</b><textarea class="inp" data-log style="min-height:180px" placeholder="밴드에 올린 로그를 그대로 붙여 넣어 주세요"></textarea>
       <div class="between small"><span data-cnt class="mono">0자</span><span data-need class="sub">${fmt(need)}자 더 필요</span></div>
       <span class="tiny sub">글은 서버에 보내지 않고 글자 수만 셉니다 (공백·줄바꿈 포함).</span></div>
-    <div class="panel col"><div class="between"><span class="small sub">초기화 비용</span><b class="mono">${freeEv ? `<s>${P(price)}</s> 0P` : P(price)}</b></div><div data-card></div>${freeEv ? '' : couponSelect(coupons)}<button class="btn full" data-pay style="background:#5A3446" disabled>초기화 신청</button></div>`;
-  const cp = cardPicker($('[data-card]', el));
+    <div class="panel col"><div class="between"><span class="small sub">초기화 비용</span><b class="mono">${freeEv ? `<s>${P(price)}</s> 0P` : P(price)}</b></div><span class="tiny sub">본인 카드로만 결제할 수 있어요.</span>${freeEv ? '' : couponSelect(coupons)}<button class="btn full" data-pay style="background:#5A3446" disabled>초기화 신청</button></div>`;
   const ta = $('[data-log]', el), pay = $('[data-pay]', el);
   const upd = () => { const n = [...ta.value].length; $('[data-cnt]', el).textContent = fmt(n) + '자'; const left = need - n; $('[data-need]', el).innerHTML = left > 0 ? `${fmt(left)}자 더 필요` : '<b style="color:#2F6B45">신청할 수 있어요</b>'; pay.disabled = left > 0; };
   ta.addEventListener('input', upd);
   pay.onclick = async () => {
     const n = [...ta.value].length;
-    if (!(await confirmBox({ title: freeEv ? '무료로 신청합니다' : `${P(price)}를 사용합니다`, body: `로그 ${fmt(n)}자 · 결제 카드: <b>${esc(cp.label())}</b>`, ok: '신청' }))) return;
-    try { const r = await post('dowon.pay', { 주문요원: S.agent, 카드주인: cp.get(), 글자수: n, 쿠폰ID: ($('[data-coupon]', el) || {}).value || undefined }); ta.value = ''; upd(); refreshMe(); openDoc(r.doc); } catch (e) { fail(e); }
+    if (!(await confirmBox({ title: freeEv ? '무료로 신청합니다' : `${P(price)}를 사용합니다`, body: `로그 ${fmt(n)}자 · 내 카드로 결제`, ok: '신청' }))) return;
+    try { const r = await post('dowon.pay', { 주문요원: S.agent, 글자수: n, 쿠폰ID: ($('[data-coupon]', el) || {}).value || undefined }); ta.value = ''; upd(); refreshMe(); openDoc(r.doc); } catch (e) { fail(e); }
   };
 });

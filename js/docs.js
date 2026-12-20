@@ -125,7 +125,7 @@ function officialDoc(doc) {
       T.totals = [['소지품 등록', '완료', true]]; T.signer = '괴현상관리국 운영진';
       break;
     case 'IU':
-      T.dept = '총무과'; T.sub = '아이템 사용'; T.lines = [['사용한 물건', esc(c.품목)], ['종류', esc(c.종류)]];
+      T.dept = '총무과'; T.sub = '아이템 사용'; T.lines = [['사용한 물건', esc(c.품목)]].concat(c.개수 > 1 ? [['개수', c.개수 + '개']] : []).concat([['종류', esc(c.종류)]]);
       if (c.설명) T.extra = `<div class="small" style="color:#3F4448">${esc(c.설명)}</div>`;
       T.totals = [['포인트 변동', '0P', true]]; T.body = '위 물건을 사용하였음. 이 확인서를 밴드에 붙여 운영진 확인을 받을 것.'; T.signer = '괴현상관리국 총무과장';
       break;

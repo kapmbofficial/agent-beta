@@ -213,11 +213,11 @@ function promptBox({ title, body = '', placeholder = '', value = '', ok = '확�
 }
 
 /** 요원 선택기: 팀 탭 → 이름 목록. exclude: 번호 배열 */
-function pickAgent({ title = '요원 선택', exclude = [] } = {}) {
+function pickAgent({ title = '요원 선택', exclude = [], note = '' } = {}) {
   return new Promise((resolve) => {
     const me = member(S.agent);
     let team = me ? me.팀 : '심원';
-    const m = modal(`<h3>${esc(title)}</h3><div class="picker"><div class="chips tabs"></div><div class="list-a"></div></div>
+    const m = modal(`<h3>${esc(title)}</h3>${note ? `<p class="small sub" style="margin:-4px 0 8px">${esc(note)}</p>` : ''}<div class="picker"><div class="chips tabs"></div><div class="list-a"></div></div>
       <div class="acts"><button class="btn ghost" data-close>닫기</button></div>`);
     const draw = () => {
       $('.tabs', m).innerHTML = TEAMS.map((t) => `<button class="chip ${t === team ? 'on' : ''}" data-t="${t}"><span class="teamdot" style="background:${teamColor(t)}"></span> ${t}</button>`).join('');
@@ -325,7 +325,7 @@ const MENU = [
   { title: '업무 보고', code: 'DUTY', items: [['보고서 제출', 'reward/BG', '보고서'], ['시민 구호', 'reward/GH', '구호'], ['현장 잔재', 'reward/JJ', '잔재'], ['로그 제출', 'reward/LG', '로그']] },
   { title: '복지 시설', code: 'WELFARE', items: [['해월당', 'haewoldang', '해월당'], ['귀전 던지기', 'gwijeon', '귀전'], ['사다리 타기', 'ladder', '사다리'], ['카페 일상', 'cafe', '카페'], ['백일몽', 'bar', '백일몽'], ['구내식당', 'cafeteria', '구내식당'], ['도원경', 'dowon', '도원경']] },
   { title: '조달', code: 'SUPPLY', items: [['귀물공작소', 'gongjakso', '공작소'], ['이매특별의뢰', 'imae', '이매'], ['괴이 입양소', 'adopt', '입양소']] },
-  { title: '행정', code: 'ADMIN', items: [['관리국 소식', 'news', '소식'], ['내 기록', 'ledger', '기록'], ['소지품', 'items', '소지품'], ['서류 조회', 'docs', '서류'], ['양도', 'transfer', '양도']] }
+  { title: '행정', code: 'ADMIN', items: [['관리국 소식', 'news', '소식'], ['내 기록', 'ledger', '기록'], ['소지품', 'items', '소지품'], ['양도', 'transfer', '양도']] }
 ];
 const ADMIN_MENU = [
   { title: '운영', items: [['운영 홈', 'admin', '운영'], ['멤버·직급·사진', 'admin/members', '멤버'], ['운영진 지급', 'admin/grant', '지급'], ['이벤트·가격 설정', 'admin/settings', '설정']] },

@@ -6,6 +6,12 @@ function gameStatusLine(me, recvName) {
   return me.오늘.게임 ? `<div class="status"><span class="lamp off"></span><span>${recvName ? esc(recvName) + ' 요원은 ' : ''}오늘은 이미 ${me.오늘.게임 === 'HW' ? '해월당' : '귀전 던지기'}을(를) 이용했어요</span></div>`
     : `<div class="status"><span class="lamp"></span><span>오늘 뽑기 가능 <span class="sub">(해월당·귀전 둘 중 1회)</span></span></div>`;
 }
+/** 대신 해 주기 목록에서 뺄 요원: 나 + 오늘 이미 게임한 요원 */
+async function availableExclude() {
+  let done = [];
+  try { done = (await get('game.today', {}, { fresh: true })).게임함 || []; } catch (e) {}
+  return [String(S.agent)].concat(done.map(String));
+}
 async function recentOf(code, n = 5) {
   try { const r = await get('ledger', { 요원번호: S.agent, 기간: '전체' }); return r.줄.filter((x) => x.코드 === code).slice(0, n); } catch (e) { return []; }
 }
@@ -57,7 +63,7 @@ screen('haewoldang', { title: '해월당', enter: '해월당 문을 여는 중�
     refreshMe();
   };
   $('[data-mine]', el).onclick = () => run(me.요원);
-  $('[data-other]', el).onclick = async () => { const a = await pickAgent({ title: '누구에게 카드를 뽑아 줄까요?', exclude: [S.agent] }); if (a) run(a); };
+  $('[data-other]', el).onclick = async () => { const a = await pickAgent({ title: '누구에게 카드를 뽑아 줄까요?', exclude: await availableExclude(), note: '오늘 아직 해월당·귀전을 안 한 요원만 보여요' }); if (a) run(a); };
 });
 
 /* S11 귀전 던지기 */
@@ -71,12 +77,14 @@ screen('gwijeon', { title: '귀전 던지기', noQuiet: true, enter: '귀전함 
   let [info] = await Promise.all([get('gwijeon.active', { 요원번호: S.agent }), refreshMe()]);
   let recv = S.me.요원;
   let game = info.진행중;                 // 서버 판 (실전)
-  let prac = null;                       // 연습 판 {성공, 라운드:[], 끝}
+  let prac = null;                       // 연습은 판 없이 매번 따로 던짐
   let seq = [];
+  let last = null;                       // 마지막으로 던진 결과 {seq, res} — 화면에 그대로 남김
+  let lastDoc = null;                    // 끝난 판의 확인증
   const MAX = info.최대;
   const feeFor = () => (mode === 'practice' ? 0 : (game ? game.참가비 : (String(recv.번호) === String(S.agent) && info.첫이용무료) || info.무료기간 ? 0 : info.참가비));
   const succ = () => (mode === 'practice' ? (prac ? prac.성공 : 0) : (game ? game.성공 : 0));
-  const remain = () => MAX - succ();
+  const remain = () => (mode === 'practice' ? MAX : MAX - succ());
   const payout = (s, failed, fee) => (s <= 0 ? fee : failed ? info.첫성공 : info.첫성공 + info.추가성공 * (s - 1));
   const draw = (msg = '') => {
     const g = mode === 'practice' ? prac : game;
@@ -86,9 +94,9 @@ screen('gwijeon', { title: '귀전 던지기', noQuiet: true, enter: '귀전함 
       ${mode === 'real' ? evBand('GJ') : ''}
       <div class="split"><div><section class="dark" style="background:#2A1C1A;color:#F0E6D2;align-items:center;text-align:center;min-height:330px;justify-content:center" data-stage>
         ${mode === 'practice' ? '<span class="small" style="color:#E9CD86">연습 · 포인트 변동 없음</span>' : ''}
-        <div class="row" style="gap:18px;justify-content:center" data-coins>${coinHTML('앞')}</div>
+        <div class="row" style="gap:18px;justify-content:center" data-coins>${last ? resultHTML(last.seq, last.res) : coinHTML('앞')}</div>
         <p class="lead" style="margin:6px 0 0">${msg || (g ? `성공 ${s}회 · 지금 받으면 ${P(payout(s, false, feeFor()))}` : '앞뒤 순서를 적고 한 번에 던집니다')}</p>
-        <span class="small" style="color:#C8B8A0">첫 성공 ${P(info.첫성공)} · 이어서 성공할 때마다 +${P(info.추가성공)} · 최대 ${MAX}회</span>
+        ${mode === 'practice' ? '' : `<span class="small" style="color:#C8B8A0">첫 성공 ${P(info.첫성공)} · 이어서 성공할 때마다 +${P(info.추가성공)} · 최대 ${MAX}회</span>`}
       </section></div><div>
       ${mode === 'real' && !game ? `${S.me.하루1회제한 && S.me.오늘.게임 && String(recv.번호) === String(S.agent) ? `<div class="status"><span class="lamp off"></span><span>오늘은 이미 ${S.me.오늘.게임 === 'HW' ? '해월당' : '귀전 던지기'}을(를) 이용했어요</span></div>` : ''}
         <div class="panel col"><div class="between"><span class="small sub">받을 요원</span><div class="seg"><button class="${String(recv.번호) === String(S.agent) ? 'on' : ''}" data-me>나</button><button class="${String(recv.번호) !== String(S.agent) ? 'on' : ''}" data-other>대신 던져 주기</button></div></div>
@@ -101,19 +109,20 @@ screen('gwijeon', { title: '귀전 던지기', noQuiet: true, enter: '귀전함 
         <div class="row"><button class="btn grow" style="background:#C9A55B;color:#2A1C1A" data-add="앞">앞</button><button class="btn grow" style="background:#5A3A2A" data-add="뒤">뒤</button></div>
         <div class="row"><button class="btn ghost sm grow" data-del ${seq.length ? '' : 'disabled'}>칸 지우기</button><button class="btn sm grow" data-throw ${seq.length ? '' : 'disabled'}>던지기 (${seq.length}개)</button></div>
         ${g && s > 0 ? `<button class="btn ghost full" data-stop>그만하고 받기 · ${P(payout(s, false, feeFor()))}</button>` : ''}</div>` : ''}
-      ${g && g.끝 ? `<div class="panel col"><button class="btn full" data-again>${mode === 'practice' ? '다시 연습' : '처음으로'}</button>${mode === 'practice' ? '<button class="btn ghost full" data-m="real">실전으로</button>' : ''}</div>` : ''}
-      <div class="panel small sub" style="line-height:1.7">· 적은 걸 전부 맞히면 <b>그만하고 받기 / 이어서 더 던지기</b>를 고릅니다.<br>· 첫 판에 틀리면 참가비를 돌려드려요(순 0). 성공한 뒤 틀리면 첫 성공 ${P(info.첫성공)}만.<br>· 앱을 닫아도 판은 이어집니다. 자정까지 안 끝내면 자동으로 받습니다.</div>
+      ${g && g.끝 ? `<div class="panel col">${lastDoc ? '<button class="btn gold full" data-doc>확인증 보기</button>' : ''}<button class="btn ghost full" data-again>처음으로</button></div>` : ''}
+      ${mode === 'practice' ? '<div class="panel small sub" style="line-height:1.7">· 연습은 포인트가 움직이지 않아요. 순서를 적고 던져서 몇 개 맞는지만 봅니다.</div>' : `<div class="panel small sub" style="line-height:1.7">· 적은 걸 전부 맞히면 <b>그만하고 받기 / 이어서 더 던지기</b>를 고릅니다.<br>· 첫 판에 틀리면 참가비를 돌려드려요(순 0). 성공한 뒤 틀리면 첫 성공 ${P(info.첫성공)}만.<br>· 앱을 닫아도 판은 이어집니다. 자정까지 안 끝내면 자동으로 받습니다.</div>`}
       </div></div>`;
-    $$('[data-m]', el).forEach((b) => (b.onclick = () => { if (b.dataset.m === mode && !(prac && prac.끝)) return; mode = b.dataset.m; seq = []; prac = mode === 'practice' ? null : prac; draw(); }));
+    $$('[data-m]', el).forEach((b) => (b.onclick = () => { if (b.dataset.m === mode) return; mode = b.dataset.m; seq = []; last = null; draw(); }));
     const q = (s2) => $(s2, el);
     if (q('[data-me]')) q('[data-me]').onclick = () => { recv = S.me.요원; draw(); };
-    if (q('[data-other]')) q('[data-other]').onclick = async () => { const a = await pickAgent({ title: '누구에게 던져 줄까요?', exclude: [S.agent] }); if (a) { recv = a; draw(); } };
+    if (q('[data-other]')) q('[data-other]').onclick = async () => { const a = await pickAgent({ title: '누구에게 던져 줄까요?', exclude: await availableExclude(), note: '오늘 아직 해월당·귀전을 안 한 요원만 보여요' }); if (a) { recv = a; draw(); } };
     $$('[data-add]', el).forEach((b) => (b.onclick = () => { if (seq.length < remain()) { seq.push(b.dataset.add); draw(); } }));
     if (q('[data-del]')) q('[data-del]').onclick = () => { seq.pop(); draw(); };
     if (q('[data-throw]')) q('[data-throw]').onclick = doThrow;
     $$('[data-stop]', el).forEach((b) => (b.onclick = doStop));
     if (q('[data-coupon]')) q('[data-coupon]').onclick = async () => { try { const r = await post('gwijeon.coupon', { 판ID: game.판ID }); game = r.판; seq = []; draw('쿠폰을 썼습니다. 다시 적어 던지세요.'); } catch (e) { fail(e); } };
-    if (q('[data-again]')) q('[data-again]').onclick = async () => { seq = []; if (mode === 'practice') { prac = null; draw(); } else { game = null; info = await get('gwijeon.active', { 요원번호: S.agent }); await refreshMe(); draw(); } };
+    if (q('[data-again]')) q('[data-again]').onclick = async () => { seq = []; last = null; lastDoc = null; game = null; info = await get('gwijeon.active', { 요원번호: S.agent }); await refreshMe(); draw(); };
+    if (q('[data-doc]')) q('[data-doc]').onclick = () => openDoc(lastDoc);
   };
   // 던지는 모션은 한 번, 결과는 탕·탕·탕 바로바로
   const slotRow = (seqUsed, res) => seqUsed.map((f, i) => `<span class="seqslot ${f === '앞' ? 'f' : 'b'} ${res && i < res.length ? (res[i] === f ? 'ok' : 'ng') : ''}">${f}</span>`).join('');
@@ -134,17 +143,22 @@ screen('gwijeon', { title: '귀전 던지기', noQuiet: true, enter: '귀전함 
     await sleep(reduced() ? 0 : 500);
   };
   const animate = async (seqUsed, results) => reveal(tossStart(seqUsed), seqUsed, results);
+  // 던진 결과를 화면에 남겨 두는 그림 (동전 + 내가 적은 칸 맞음/틀림)
+  const resultHTML = (seqUsed, results) => {
+    const okN = results.filter((f, i) => f === seqUsed[i]).length;
+    const allOk = okN === results.length && results.length === seqUsed.length;
+    return `<div class="col" style="align-items:center"><div class="row" style="gap:8px;justify-content:center;flex-wrap:wrap">${results.map((f) => `<div style="transform:scale(.62);margin:-18px -14px">${coinHTML(f)}</div>`).join('')}</div>
+      <div class="row" style="gap:6px;margin-top:10px">${slotRow(seqUsed, results)}</div><b style="margin-top:8px;color:${allOk ? '#9FD3A8' : '#F0A49A'}">${allOk ? '모두 맞힘' : '틀림'}</b></div>`;
+  };
   const doThrow = async () => {
     const used = seq.slice();
     $$('button', el).forEach((b) => (b.disabled = true));
     if (mode === 'practice') {
-      prac = prac || { 성공: 0, 라운드: [] };
-      const res = []; let failed = false;
-      for (const f of used) { const x = Math.random() < 0.5 ? '앞' : '뒤'; res.push(x); if (x === f) prac.성공++; else { failed = true; break; } }
+      const res = used.map(() => (Math.random() < 0.5 ? '앞' : '뒤'));
       await animate(used, res); seq = [];
-      if (failed) { prac.끝 = true; draw(prac.성공 ? `성공 ${prac.성공}회 뒤 실패 · 실전이었다면 ${P(info.첫성공)}` : '첫 판 실패 · 실전이었다면 참가비 반환'); }
-      else if (prac.성공 >= MAX) { prac.끝 = true; draw(`${MAX}회 모두 성공! 실전이었다면 ${P(payout(MAX, false, 0))}`); }
-      else draw(`모두 맞혔습니다 · 성공 ${prac.성공}회`);
+      const okN = res.filter((f, i) => f === used[i]).length;
+      last = { seq: used, res };
+      draw(okN === used.length ? `${used.length}개 모두 맞혔어요!` : `${used.length}개 중 ${okN}개 맞힘`);
       return;
     }
     const t0 = tossStart(used); // 누르자마자 던지는 모션
@@ -156,17 +170,17 @@ screen('gwijeon', { title: '귀전 던지기', noQuiet: true, enter: '귀전함 
       }
       const r = await post('gwijeon.throw', { 판ID: game.판ID, 순서: used, 요원번호: S.agent }, { quiet: true });
       await reveal(t0, used, r.결과); seq = [];
+      last = { seq: used, res: r.결과 };
       game = r.판;
-      if (r.끝) { game.끝 = true; draw(r.실패 ? (r.판.성공 ? `성공 ${r.판.성공}회 뒤 실패` : '첫 판 실패 · 참가비 반환') : `${r.판.성공}회 연속 성공!`); refreshMe(); openDoc(r.doc); }
+      if (r.끝) { game.끝 = true; lastDoc = r.doc || null; draw(r.실패 ? (r.판.성공 ? `성공 ${r.판.성공}회 뒤 실패 · ${P(info.첫성공)} 받음` : '첫 판 실패 · 참가비 반환') : `${r.판.성공}회 연속 성공!`); refreshMe(); }
       else if (r.실패) draw('틀렸습니다!');
       else draw(`모두 맞혔습니다! 성공 ${r.판.성공}회 · 그만 받을지, 더 던질지 고르세요`);
     } catch (e) { fail(e); draw(); }
   };
   const doStop = async () => {
-    if (mode === 'practice') { prac.끝 = true; draw(`그만하기 · 실전이었다면 ${P(payout(prac.성공, false, 0))}`); return; }
     const s = succ(); const failedState = game.상태 === '실패대기';
     if (!(await confirmBox({ title: '그만하고 받을까요?', body: `${P(payout(s, failedState, feeFor()))}를 받고 판을 끝냅니다.`, ok: '받기' }))) return;
-    try { const r = await post('gwijeon.stop', { 판ID: game.판ID, 요원번호: S.agent }); game = r.판; game.끝 = true; draw('판을 끝냈습니다.'); refreshMe(); openDoc(r.doc); } catch (e) { fail(e); }
+    try { const r = await post('gwijeon.stop', { 판ID: game.판ID, 요원번호: S.agent }); game = r.판; game.끝 = true; lastDoc = r.doc || null; draw(`판을 끝냈습니다 · ${P(payout(s, failedState, feeFor()))} 받음`); refreshMe(); } catch (e) { fail(e); }
   };
   if (game) { recv = member(game.받는요원.번호) || recv; }
   draw(game ? '진행 중인 판이 있습니다 · 그 자리부터 이어서' : '');
